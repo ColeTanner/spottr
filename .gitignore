@@ -1,0 +1,26 @@
+# Dependencies & Package Managers
+**/node_modules/
+package-lock.json
+
+# Build Outputs & Temporary Files
+**/bin/
+**/obj/
+**/dist/
+**/dist-ssr/
+*.local
+
+# IDE & Editor Settings
+**/.idea/
+**/.vscode/
+*.suo
+*.user
+*.userprefs
+
+# OS Files
+.DS_Store
+Thumbs.db
+
+# Docker & Database
+spottr_pgdata/
+*.sql
+*.dump

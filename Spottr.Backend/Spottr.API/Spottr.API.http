@@ -1,0 +1,6 @@
+@Spottr.API_HostAddress = http://localhost:5098
+
+GET {{Spottr.API_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

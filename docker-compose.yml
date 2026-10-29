@@ -1,0 +1,16 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: spottr-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: spottr-postgres
+      POSTGRES_DB: spottr_dev
+    ports:
+      - "5432:5432"
+    volumes:
+      - spottr_pgdata:/var/lib/postgresql/data
+
+volumes:
+  spottr_pgdata:
