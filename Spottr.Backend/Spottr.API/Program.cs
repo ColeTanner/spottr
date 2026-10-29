@@ -1,5 +1,5 @@
 using Microsoft.EntityFrameworkCore;
-// using Spottr.Api.Data; // Adjust this namespace to match where your DbContext is located
+using Spottr.API.Data;
 
 var builder = WebApplication.CreateBuilder(args);
 
