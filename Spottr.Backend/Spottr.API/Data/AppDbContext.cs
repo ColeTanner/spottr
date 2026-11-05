@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Spottr.API.Models;
 
 namespace Spottr.API.Data;
 
@@ -8,4 +9,6 @@ public class AppDbContext : DbContext
         : base(options)
     {
     }
+    
+    public DbSet<User> Users { get; set; }
 }
