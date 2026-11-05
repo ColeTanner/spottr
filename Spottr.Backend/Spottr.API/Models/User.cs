@@ -1,6 +1,6 @@
 ﻿using System.ComponentModel.DataAnnotations;
 namespace Spottr.API.Models;
-
+//Adding a comment to see how the git will work on this.
 public class User
 {
     [Key]
