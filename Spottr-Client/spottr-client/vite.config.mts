@@ -19,10 +19,11 @@ export default defineConfig({
     extensions: ['.js', '.json', '.jsx', '.mjs', '.ts', '.tsx', '.vue'],
   },
   server: {
+    host: true,
     port: 5173,
     proxy: {
       '/api': {
-        target: 'https://localhost:7001', // Port from your C# launchSettings.json
+        target: 'https://localhost:7156', // Port from your C# launchSettings.json
         changeOrigin: true,
         secure: false, // Allows ASP.NET self-signed dev certificates
       },
