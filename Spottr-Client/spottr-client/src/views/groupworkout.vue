@@ -5,9 +5,9 @@
         <v-icon icon="mdi-arrow-left" />
       </v-btn>
 
-      <div>
+      <div class="header-titles">
         <p class="eyebrow">SPOTTR COMMUNITY</p>
-        <h1>Group workout</h1>
+        <h1 class="group-page-title">{{ displayGroupName }}</h1>
       </div>
     </header>
 
@@ -15,9 +15,9 @@
       <v-card class="panel group-overview" rounded="xl" elevation="0">
         <div class="overview-top">
           <div>
-            <p class="eyebrow">YOUR GROUP</p>
-            <h2>Morning Warriors</h2>
-            <p class="muted">Strength training · 10 members</p>
+            <p class="eyebrow">{{ displayGroupType.toUpperCase() }}</p>
+            <h2>Challenge Overview</h2>
+            <p class="muted">{{ displayGroupType }} · {{ memberCountText }}</p>
           </div>
 
           <div class="group-badge">
@@ -25,21 +25,42 @@
           </div>
         </div>
 
+        <div class="group-metadata-chips mb-4">
+          <v-chip size="small" color="primary" variant="tonal" prepend-icon="mdi-trophy-outline">
+            Scoring: {{ displayScoringPreference }}
+          </v-chip>
+          <v-chip size="small" color="primary" variant="tonal" prepend-icon="mdi-calendar-range">
+            {{ displayDayLength }} days challenge
+          </v-chip>
+          <v-chip
+            v-if="displayJoinCode"
+            size="small"
+            color="secondary"
+            variant="flat"
+            prepend-icon="mdi-key-outline"
+            class="join-code-chip"
+            @click="copyJoinCode"
+          >
+            Code: {{ displayJoinCode }}
+            <v-icon end icon="mdi-content-copy" size="14" class="ml-1" />
+          </v-chip>
+        </div>
+
         <div class="challenge-row">
           <span>Weekly challenge</span>
-          <strong>7 of 10 workouts</strong>
+          <strong>{{ progressCompleted }} of {{ progressTotal }} workouts</strong>
         </div>
 
         <v-progress-linear
-          :model-value="70"
+          :model-value="progressPercent"
           color="primary"
           height="10"
           rounded
         />
 
         <div class="overview-bottom">
-          <span><v-icon icon="mdi-clock-outline" size="18" /> 4 days left</span>
-          <span>70% complete</span>
+          <span><v-icon icon="mdi-clock-outline" size="18" /> {{ displayDaysLeft }} {{ displayDaysLeft === 1 ? 'day' : 'days' }} left</span>
+          <span>{{ Math.round(progressPercent) }}% complete</span>
         </div>
 
         <v-btn class="start-button" color="primary" size="large" @click="router.push('/workout')">
@@ -58,8 +79,12 @@
           <v-icon icon="mdi-trophy-outline" color="primary" size="28" />
         </div>
 
-        <div class="member-list">
-          <div v-for="member in members" :key="member.name" class="member-row">
+        <div v-if="isLoadingMembers" class="d-flex justify-center pa-4">
+          <v-progress-circular indeterminate color="primary" size="28" />
+        </div>
+
+        <div v-else class="member-list">
+          <div v-for="member in leaderboardMembers" :key="member.name" class="member-row">
             <div class="member-rank">{{ member.rank }}</div>
             <v-avatar class="member-avatar" size="44">
               {{ member.initials }}
@@ -79,27 +104,180 @@
         <p class="eyebrow">RECENT ACTIVITY</p>
         <h2>Keep the group moving</h2>
         <p class="muted">
-          Finish a workout to make progress on this week’s challenge.
+          Finish a workout to make progress on this challenge.
         </p>
       </v-card>
     </section>
+
+    <v-snackbar v-model="copiedSnackbar" timeout="2000" color="primary" rounded="lg">
+      Join code copied to clipboard!
+    </v-snackbar>
   </main>
 </template>
 
 <script setup lang="ts">
-import { useRouter } from 'vue-router'
+import { ref, computed, onMounted } from 'vue'
+import { useRouter, useRoute } from 'vue-router'
+import { useGroupStore } from '@/stores/groupStore'
 
 const router = useRouter()
+const route = useRoute()
+const groupStore = useGroupStore()
 
-const members = [
+const copiedSnackbar = ref(false)
+
+const fallbackMembers = [
   { rank: 1, initials: 'JL', name: 'Jordan Lee', workouts: 5, points: 520 },
   { rank: 2, initials: 'AM', name: 'Alex Morgan', workouts: 4, points: 440 },
   { rank: 3, initials: 'MC', name: 'Morgan Chen', workouts: 3, points: 360 },
   { rank: 4, initials: 'GA', name: 'You', workouts: 2, points: 280 },
 ]
+
+const displayGroupName = computed(() => {
+  return groupStore.currentGroup?.groupName || (route.query.groupName as string) || 'Morning Warriors'
+})
+
+const displayGroupType = computed(() => {
+  return groupStore.currentGroup?.groupType || (route.query.groupType as string) || 'Strength training'
+})
+
+const displayDayLength = computed(() => {
+  return groupStore.currentGroup?.dayLength || (route.query.dayLength as string) || '14'
+})
+
+const displayScoringPreference = computed(() => {
+  return groupStore.currentGroup?.scoringPreference || (route.query.scoringPreference as string) || 'POINTS'
+})
+
+const displayJoinCode = computed(() => {
+  return groupStore.currentGroup?.joinCode || (route.query.joinCode as string) || ''
+})
+
+const displayDaysLeft = computed(() => {
+  if (groupStore.currentGroup?.daysLeft !== undefined) {
+    return groupStore.currentGroup.daysLeft
+  }
+  if (route.query.daysLeft) {
+    const val = parseInt(route.query.daysLeft as string, 10)
+    if (!isNaN(val)) return val
+  }
+  const parsed = parseInt(displayDayLength.value, 10)
+  return !isNaN(parsed) && parsed > 0 ? parsed : 10
+})
+
+const progressTotal = computed(() => {
+  if (groupStore.currentGroup?.total !== undefined && groupStore.currentGroup.total > 0) {
+    return groupStore.currentGroup.total
+  }
+  if (route.query.total) {
+    const val = parseInt(route.query.total as string, 10)
+    if (!isNaN(val) && val > 0) return val
+  }
+  const parsed = parseInt(displayDayLength.value, 10)
+  return !isNaN(parsed) && parsed > 0 ? parsed : 10
+})
+
+const progressCompleted = computed(() => {
+  const days = displayDaysLeft.value
+  const total = progressTotal.value
+  return Math.max(0, Math.min(total, total - days))
+})
+
+const progressPercent = computed(() => {
+  if (progressTotal.value <= 0) return 0
+  return (progressCompleted.value / progressTotal.value) * 100
+})
+
+const isLoadingMembers = computed(() => groupStore.isLoading)
+const liveMembers = computed(() => groupStore.currentMembers)
+
+const memberCountText = computed(() => {
+  if (liveMembers.value.length > 0) {
+    return `${liveMembers.value.length} ${liveMembers.value.length === 1 ? 'member' : 'members'}`
+  }
+  return 'Active community'
+})
+
+const leaderboardMembers = computed(() => {
+  if (liveMembers.value.length > 0) {
+    return liveMembers.value.map((m, index) => {
+      const initials = m.username ? m.username.substring(0, 2).toUpperCase() : 'M'
+      return {
+        rank: index + 1,
+        initials,
+        name: m.username,
+        workouts: Math.max(1, 6 - index),
+        points: Math.max(100, (6 - index) * 110),
+      }
+    })
+  }
+  return fallbackMembers
+})
+
+async function copyJoinCode() {
+  const code = displayJoinCode.value
+  if (!code) return
+
+  // 1. Try modern Clipboard API (works on HTTPS & localhost)
+  if (navigator?.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(code)
+      copiedSnackbar.value = true
+      return
+    } catch (err) {
+      console.warn('Clipboard API failed, falling back to execCommand:', err)
+    }
+  }
+
+  // 2. Fallback for non-secure contexts (e.g. HTTP on local network / mobile)
+  try {
+    const textArea = document.createElement('textarea')
+    textArea.value = code
+    textArea.style.position = 'fixed'
+    textArea.style.left = '-999999px'
+    textArea.style.top = '-999999px'
+    textArea.setAttribute('readonly', '')
+    document.body.appendChild(textArea)
+    textArea.focus()
+    textArea.select()
+    textArea.setSelectionRange(0, 99999)
+
+    const successful = document.execCommand('copy')
+    document.body.removeChild(textArea)
+
+    if (successful) {
+      copiedSnackbar.value = true
+    }
+  } catch (err) {
+    console.error('Fallback copy failed:', err)
+  }
+}
+
+async function loadGroupDetails() {
+  const groupId = (route.query.groupId as string) || groupStore.currentGroup?.groupId || ''
+  if (!groupId) return
+
+  await groupStore.loadGroupById(groupId)
+}
+
+onMounted(() => {
+  loadGroupDetails()
+})
 </script>
 
 <style scoped>
+.group-metadata-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.join-code-chip {
+  cursor: pointer;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
 .group-page {
   min-height: 100%;
   padding: 24px clamp(18px, 5vw, 56px) 48px;
@@ -115,13 +293,21 @@ const members = [
   margin: 0 auto 28px;
 }
 
+.header-titles {
+  display: flex;
+  flex-direction: column;
+}
+
 .page-header h1,
 .panel h2 {
   margin: 0;
 }
 
-.page-header h1 {
-  font-size: 2rem;
+.group-page-title {
+  font-size: clamp(1.8rem, 4vw, 2.3rem);
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: #f7fbff;
 }
 
 .back-button {
