@@ -7,6 +7,7 @@ public interface IGroupWriter
 {
     Task CreateGroup(Groups group);
     Task AddMembership(GroupMembership membership);
+    Task DeleteGroup(Groups group);
 }
 
 public class GroupWriter : IGroupWriter
@@ -28,5 +29,10 @@ public class GroupWriter : IGroupWriter
     {
         _context.GroupMemberships.Add(membership);
         await _context.SaveChangesAsync();
+    }
+    public async Task DeleteGroup(Groups group)
+    {
+    _context.Groups.Remove(group);
+    await _context.SaveChangesAsync();
     }
 }

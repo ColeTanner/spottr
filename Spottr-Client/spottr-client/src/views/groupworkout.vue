@@ -9,15 +9,47 @@
         <p class="eyebrow">SPOTTR COMMUNITY</p>
         <h1 class="group-page-title">{{ displayGroupName }}</h1>
       </div>
+      <v-spacer />
+      <v-btn
+        v-if="isGroupCreator"
+        class="delete-group-button"
+        color="error"
+        variant="tonal"
+        prepend-icon="mdi-trash-can-outline"
+        @click="deleteDialogOpen = true; deleteError = ''"
+      >
+        Delete group
+      </v-btn>
     </header>
+
+    <v-dialog v-model="deleteDialogOpen" max-width="440">
+      <v-card class="panel delete-dialog" rounded="xl">
+        <v-card-title>Delete this group?</v-card-title>
+        <v-card-text>
+          <p class="mb-3">
+            <strong>{{ displayGroupName }}</strong>, its memberships, and its group trophies will be permanently removed.
+          </p>
+          <v-alert v-if="deleteError" type="error" variant="tonal" density="compact">
+            {{ deleteError }}
+          </v-alert>
+        </v-card-text>
+        <v-card-actions>
+          <v-spacer />
+          <v-btn variant="text" :disabled="isDeletingGroup" @click="deleteDialogOpen = false">Cancel</v-btn>
+          <v-btn color="error" variant="flat" :loading="isDeletingGroup" @click="deleteCurrentGroup">
+            Delete group
+          </v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
 
     <section class="group-content">
       <v-card class="panel group-overview" rounded="xl" elevation="0">
         <div class="overview-top">
           <div>
-            <p class="eyebrow">{{ displayGroupType.toUpperCase() }}</p>
+            <p class="eyebrow">{{ formatGroupType(displayGroupType) }}</p>
             <h2>Challenge Overview</h2>
-            <p class="muted">{{ displayGroupType }} · {{ memberCountText }}</p>
+            <p class="muted">{{ formatGroupType(displayGroupType) }} · {{ memberCountText }}</p>
           </div>
 
           <div class="group-badge">
@@ -27,7 +59,7 @@
 
         <div class="group-metadata-chips mb-4">
           <v-chip size="small" color="primary" variant="tonal" prepend-icon="mdi-trophy-outline">
-            Scoring: {{ displayScoringPreference }}
+            Scoring: {{ formatScoringPreference(displayScoringPreference) }}
           </v-chip>
           <v-chip size="small" color="primary" variant="tonal" prepend-icon="mdi-calendar-range">
             {{ displayDayLength }} days challenge
@@ -118,13 +150,19 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
+import { groupApi } from '@/Services/API'
 import { useGroupStore } from '@/stores/groupStore'
+import { formatGroupType, formatScoringPreference } from '@/utils/groupLabels'
 
 const router = useRouter()
 const route = useRoute()
 const groupStore = useGroupStore()
 
 const copiedSnackbar = ref(false)
+const currentUserId = ref(localStorage.getItem('userId') || '')
+const deleteDialogOpen = ref(false)
+const isDeletingGroup = ref(false)
+const deleteError = ref('')
 
 const fallbackMembers = [
   { rank: 1, initials: 'JL', name: 'Jordan Lee', workouts: 5, points: 520 },
@@ -189,6 +227,16 @@ const progressPercent = computed(() => {
 })
 
 const isLoadingMembers = computed(() => groupStore.isLoading)
+const isGroupCreator = computed(() => {
+  const group = groupStore.currentGroup
+  const routeGroupId = (route.query.groupId as string) || group?.groupId
+
+  if (!group || !currentUserId.value || !routeGroupId) {
+    return false
+  }
+
+  return group.groupId === routeGroupId && group.createdById === currentUserId.value
+})
 const liveMembers = computed(() => groupStore.currentMembers)
 
 const memberCountText = computed(() => {
@@ -254,10 +302,32 @@ async function copyJoinCode() {
 }
 
 async function loadGroupDetails() {
+  currentUserId.value = localStorage.getItem('userId') || ''
   const groupId = (route.query.groupId as string) || groupStore.currentGroup?.groupId || ''
   if (!groupId) return
 
   await groupStore.loadGroupById(groupId)
+}
+
+async function deleteCurrentGroup() {
+  const groupId = (route.query.groupId as string) || groupStore.currentGroup?.groupId || ''
+  if (!groupId || !currentUserId.value || !isGroupCreator.value) {
+    deleteError.value = 'Only the group creator can delete this group.'
+    return
+  }
+
+  isDeletingGroup.value = true
+  deleteError.value = ''
+  try {
+    await groupApi.deleteGroup(groupId, currentUserId.value)
+    groupStore.clearGroup()
+    deleteDialogOpen.value = false
+    await router.replace('/groups')
+  } catch (error: any) {
+    deleteError.value = error.message || 'Could not delete this group.'
+  } finally {
+    isDeletingGroup.value = false
+  }
 }
 
 onMounted(() => {
@@ -291,6 +361,14 @@ onMounted(() => {
   align-items: center;
   gap: 16px;
   margin: 0 auto 28px;
+}
+
+.delete-group-button {
+  flex-shrink: 0;
+}
+
+.delete-dialog {
+  padding: 8px;
 }
 
 .header-titles {

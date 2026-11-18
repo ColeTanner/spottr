@@ -9,6 +9,7 @@ public class UserGroupResponse
     public DateTime EndTimestamp { get; set; }
     public string ScoringPreference { get; set; } = string.Empty;
     public string GroupType { get; set; } = string.Empty;
+    public Guid CreatedById { get; set; }
     public string Role { get; set; } = string.Empty;
     public DateTime JoinedAt { get; set; }
     public bool ActiveStatus { get; set; }

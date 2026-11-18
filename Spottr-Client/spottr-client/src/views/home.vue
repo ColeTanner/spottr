@@ -2,23 +2,25 @@
   <div class="dashboard-page">
     <header class="dashboard-header">
       <div class="brand-block">
-        <v-avatar class="user-avatar" size="72">
-          {{ userInitial }}
-        </v-avatar>
+        <v-btn class="avatar-home-button" variant="text" to="/profile" aria-label="Go to profile">
+          <v-avatar class="user-avatar" size="72">
+            {{ userInitial }}
+          </v-avatar>
+        </v-btn>
 
         <h1>My<br />Dashboard</h1>
       </div>
 
       <nav class="top-nav" aria-label="Dashboard navigation">
-        <v-btn class="top-link" variant="text" to="/groupworkout">
+        <v-btn class="top-link" variant="text" to="/groups">
           Groups
         </v-btn>
 
-        <a class="top-link anchor-link" href="#goal-progress">
+        <v-btn class="top-link" variant="text" to="/goals">
           Goals
-        </a>
+        </v-btn>
 
-        <v-btn class="top-link" variant="text" to="/groupworkout">
+        <v-btn class="top-link" variant="text" to="/friends">
           Friends
         </v-btn>
 
@@ -90,7 +92,9 @@
 
         <div v-else-if="groupsError" class="groups-status-container">
           <p>{{ groupsError }}</p>
-          <v-btn size="small" variant="outlined" color="primary" @click="fetchUserGroups">Retry</v-btn>
+          <v-btn size="small" variant="outlined" color="primary" @click="fetchUserGroups">
+            Retry
+          </v-btn>
         </div>
 
         <div v-else-if="groups.length === 0" class="groups-status-container">
@@ -116,7 +120,7 @@
             @click="navigateToGroup(group)"
           >
             <h3>{{ group.name }}</h3>
-            <p class="group-type">{{ group.type }}</p>
+            <p class="group-type">{{ formatGroupType(group.type) }}</p>
 
             <p class="days-left">
               <v-icon icon="mdi-clock-outline" size="20" />
@@ -195,12 +199,12 @@
         <span>Workouts</span>
       </v-btn>
 
-      <v-btn class="bottom-link" variant="text" to="/groupworkout">
+      <v-btn class="bottom-link" variant="text" to="/groups">
         <v-icon icon="mdi-account-group-outline" />
         <span>Community</span>
       </v-btn>
 
-      <v-btn class="bottom-link" variant="text" @click="profileOpen = true">
+      <v-btn class="bottom-link" variant="text" to="/profile">
         <v-icon icon="mdi-account-outline" />
         <span>Profile</span>
       </v-btn>
@@ -231,10 +235,20 @@
             <v-icon icon="mdi-account-group-outline" size="48" color="primary" />
             <p>You haven't joined any groups yet.</p>
             <div class="d-flex gap-2 flex-wrap justify-center mt-2">
-              <v-btn color="primary" variant="outlined" size="small" @click="seeAllGroupsOpen = false; joinGroupOpen = true">
+              <v-btn
+                color="primary"
+                variant="outlined"
+                size="small"
+                @click="seeAllGroupsOpen = false; joinGroupOpen = true"
+              >
                 Join Group
               </v-btn>
-              <v-btn color="primary" variant="flat" size="small" @click="seeAllGroupsOpen = false; createGroupOpen = true">
+              <v-btn
+                color="primary"
+                variant="flat"
+                size="small"
+                @click="seeAllGroupsOpen = false; createGroupOpen = true"
+              >
                 Create Group
               </v-btn>
             </div>
@@ -252,7 +266,7 @@
               <div class="modal-group-header">
                 <div>
                   <h3 class="modal-group-title">{{ group.name }}</h3>
-                  <span class="modal-group-type">{{ group.type }}</span>
+                  <span class="modal-group-type">{{ formatGroupType(group.type) }}</span>
                 </div>
                 <span class="modal-group-days">
                   <v-icon icon="mdi-clock-outline" size="18" />
@@ -415,6 +429,8 @@
             <v-select
               v-model="newGroupData.groupType"
               :items="groupTypeOptions"
+              item-title="title"
+              item-value="value"
               label="Group Type"
               prepend-inner-icon="mdi-dumbbell"
               variant="outlined"
@@ -426,6 +442,8 @@
             <v-select
               v-model="newGroupData.scoringPreference"
               :items="scoringPreferenceOptions"
+              item-title="title"
+              item-value="value"
               label="Scoring Preference"
               prepend-inner-icon="mdi-trophy-outline"
               variant="outlined"
@@ -480,20 +498,6 @@
         </v-card-actions>
       </v-card>
     </v-dialog>
-
-    <v-dialog v-model="profileOpen" max-width="380">
-      <v-card class="dialog-card" rounded="xl">
-        <v-card-title>Profile</v-card-title>
-        <v-card-text class="muted-text">
-          Signed in as {{ currentUsername || 'Spottr Athlete' }}.
-        </v-card-text>
-        <v-card-actions>
-          <v-btn variant="text" color="error" @click="handleSignOut">Sign out</v-btn>
-          <v-spacer />
-          <v-btn variant="text" @click="profileOpen = false">Close</v-btn>
-        </v-card-actions>
-      </v-card>
-    </v-dialog>
   </div>
 </template>
 
@@ -502,14 +506,16 @@ import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { userApi, groupApi, type UserGroupResponse } from '@/Services/API'
 import { useGroupStore } from '@/stores/groupStore'
+import { formatGroupType } from '@/utils/groupLabels'
 
 const router = useRouter()
 const groupStore = useGroupStore()
 
-export interface GroupDisplay {
+interface GroupDisplay {
   id: string
   name: string
   type: string
+  createdById: string
   daysLeft: number
   done: number
   total: number
@@ -538,16 +544,16 @@ const newGroupData = ref({
 })
 
 const groupTypeOptions = [
-  'General Fitness',
-  'Strength Training',
-  'Cardio & Endurance',
+  { title: 'General Fitness', value: 'GENERAL_FITNESS' },
+  { title: 'Strength Training', value: 'STRENGTH_TRAINING' },
+  { title: 'Cardio & Endurance', value: 'CARDIO_ENDURANCE' },
 ]
 
 const scoringPreferenceOptions = [
-  'TOTAL WEIGHT',
-  'PROGRESSVIE OVERLOAD',
-  'BODYWEIGHT BASED',
-  'TIME SPENT'
+  { title: 'Total Weight', value: 'TOTAL_WEIGHT' },
+  { title: 'Progressive Overload', value: 'PROGRESSIVE_OVERLOAD' },
+  { title: 'Bodyweight Based', value: 'BODYWEIGHT_BASED' },
+  { title: 'Time Spent', value: 'TIME_SPENT' },
 ]
 
 const userInitial = computed(() => {
@@ -581,6 +587,7 @@ function navigateToGroup(group: GroupDisplay) {
     groupId: group.id,
     groupName: group.name,
     groupType: group.type,
+    createdById: group.createdById,
     dayLength: String(group.total),
     daysLeft: group.daysLeft,
     total: group.total,
@@ -690,7 +697,7 @@ async function handleCreateGroup() {
       groupType: newGroupData.value.groupType,
     })
 
-    const createdGroupId = createdGroup?.groupId || createdGroup?.id || ''
+    const createdGroupId = createdGroup.groupId
 
     createGroupOpen.value = false
     await fetchUserGroups()
@@ -698,11 +705,12 @@ async function handleCreateGroup() {
     // Prime group store with created group info
     groupStore.setSelectedGroup({
       groupId: createdGroupId,
-      groupName: createdGroup?.groupName || newGroupData.value.groupName,
-      groupType: createdGroup?.groupType || newGroupData.value.groupType,
+      groupName: createdGroup.groupName || newGroupData.value.groupName,
+      groupType: createdGroup.groupType || newGroupData.value.groupType,
+      createdById: createdGroup.createdById || userId,
       dayLength: String(parsedDays),
-      scoringPreference: createdGroup?.scoringPreference || newGroupData.value.scoringPreference,
-      joinCode: createdGroup?.joinCode || joinCode,
+      scoringPreference: createdGroup.scoringPreference || newGroupData.value.scoringPreference,
+      joinCode: createdGroup.joinCode || joinCode,
       daysLeft: parsedDays,
       total: parsedDays,
     })
@@ -711,8 +719,8 @@ async function handleCreateGroup() {
     newGroupData.value = {
       groupName: '',
       dayLength: '14',
-      groupType: 'GENFIT',
-      scoringPreference: 'POINTS',
+      groupType: 'GENERAL_FITNESS',
+      scoringPreference: 'PROGRESSIVE_OVERLOAD',
     }
 
     // Navigate to group page with only groupId in query
@@ -754,6 +762,7 @@ async function fetchUserGroups() {
           id: g.groupId,
           name: g.groupName,
           type: g.groupType || 'General group',
+          createdById: g.createdById,
           daysLeft,
           done: Math.max(0, Math.min(totalDays, totalDays - daysLeft)),
           total: totalDays,
@@ -763,17 +772,11 @@ async function fetchUserGroups() {
       groups.value = []
     }
   } catch (err: any) {
-    console.error('Failed to fetch user groups:', err)
+    console.error('Failed to fetch groups:', err)
     groupsError.value = err.message || 'Failed to load groups.'
   } finally {
     isLoadingGroups.value = false
   }
-}
-
-function handleSignOut() {
-  localStorage.removeItem('userId')
-  localStorage.removeItem('username')
-  router.push('/login')
 }
 
 onMounted(() => {
@@ -794,7 +797,6 @@ const trophies = [
 
 const searchOpen = ref(false)
 const notificationsOpen = ref(false)
-const profileOpen = ref(false)
 const seeAllGroupsOpen = ref(false)
 const searchText = ref('')
 </script>
@@ -835,6 +837,26 @@ const searchText = ref('')
   color: white;
   font-size: 1.8rem;
   font-weight: 800;
+}
+
+.avatar-home-button {
+  width: 72px;
+  min-width: 72px;
+  height: 72px;
+  padding: 0;
+  border-radius: 50% !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.avatar-home-button :deep(.v-btn__overlay),
+.avatar-home-button :deep(.v-btn__underlay) {
+  border-radius: 50%;
+  opacity: 0 !important;
+}
+
+.avatar-home-button :deep(.v-btn__content) {
+  overflow: visible;
 }
 
 .top-nav {

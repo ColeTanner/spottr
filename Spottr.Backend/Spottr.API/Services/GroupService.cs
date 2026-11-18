@@ -12,6 +12,7 @@ public interface IGroupService
     Task<List<GroupMemberResponse>?> GetAllMembers(Guid groupId);
     Task<GroupDataResponse?> GetAllGroupData(Guid groupId);
     Task<GroupDataResponse?> GetGroupByJoinCode(string joinCode);
+    Task<DeleteGroupResult> DeleteGroup(Guid groupId, Guid requesterUserId);
 }
 
 public enum AddGroupMemberResult
@@ -20,6 +21,13 @@ public enum AddGroupMemberResult
     GroupNotFound,
     UserNotFound,
     AlreadyMember
+}
+
+public enum DeleteGroupResult
+{
+    Deleted,
+    GroupNotFound,
+    NotCreator
 }
 
 public class GroupService : IGroupService
@@ -64,9 +72,11 @@ public class GroupService : IGroupService
         return group;
     }
 
-    public async Task<(AddGroupMemberResult Result, Groups? Group)> AddGroupMember(AddGroupMemberRequest request)
+    public async Task<(AddGroupMemberResult Result, Groups? Group)> AddGroupMember(
+        AddGroupMemberRequest request)
     {
         Groups? group = null;
+
         if (request.GroupId.HasValue && request.GroupId.Value != Guid.Empty)
         {
             group = await _groupReader.GetGroupById(request.GroupId.Value);
@@ -111,5 +121,19 @@ public class GroupService : IGroupService
     public Task<GroupDataResponse?> GetGroupByJoinCode(string joinCode)
     {
         return _groupReader.GetGroupDataByJoinCode(joinCode);
+    }
+
+    public async Task<DeleteGroupResult> DeleteGroup(Guid groupId, Guid requesterUserId)
+    {
+        var group = await _groupReader.GetGroupById(groupId);
+
+        if (group == null)
+            return DeleteGroupResult.GroupNotFound;
+
+        if (requesterUserId == Guid.Empty || group.CreatedById != requesterUserId)
+            return DeleteGroupResult.NotCreator;
+
+        await _groupWriter.DeleteGroup(group);
+        return DeleteGroupResult.Deleted;
     }
 }

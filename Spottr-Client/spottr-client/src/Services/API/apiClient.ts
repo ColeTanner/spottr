@@ -1,4 +1,5 @@
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api'
+
 // --- TypeScript Interfaces matching C# Backend Models & DTOs ---
 
 export interface LoginRequest {
@@ -71,14 +72,25 @@ export interface UserGroupResponse {
   endTimestamp: string
   scoringPreference: string
   groupType: string
+  createdById: string
   role: string
   joinedAt: string
   activeStatus: boolean
 }
 
+export interface WorkoutStatsResponse {
+  workoutId: string
+  startTime: string
+  endTime: string | null
+  durationSeconds: number
+  totalVolume: number
+  proofPhotoUrl: string | null
+  status: string
+}
+
 // --- Generic Request Helper ---
 
-async function request<T> (endpoint: string, options: RequestInit = {}): Promise<T> {
+async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const normalizedEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`
   const url = `${API_BASE_URL}${normalizedEndpoint}`
 
@@ -127,10 +139,16 @@ export const userApi = {
 
 export const groupApi = {
   createGroup: (data: GroupRequest) =>
-    request<any>('/Group/CreateGroup', {
+    request<GroupDataResponse>('/Group/CreateGroup', {
       method: 'POST',
       body: JSON.stringify(data),
     }),
+
+  deleteGroup: (groupId: string, requestingUserId: string) =>
+    request<void>(
+      `/Group/DeleteGroup/${encodeURIComponent(groupId)}?requestingUserId=${encodeURIComponent(requestingUserId)}`,
+      { method: 'DELETE' },
+    ),
 
   addUser: (data: AddGroupMemberRequest) =>
     request<AddGroupMemberResponse>('/Group/AddUser', {
@@ -150,6 +168,13 @@ export const groupApi = {
 
   getGroupByJoinCode: (joinCode: string) =>
     request<GroupDataResponse>(`/Group/GetGroupByJoinCode/${joinCode}`, {
+      method: 'GET',
+    }),
+}
+
+export const workoutApi = {
+  getWorkoutStats: (userId: string) =>
+    request<WorkoutStatsResponse[]>(`/Workout/GetWorkoutStats/${userId}`, {
       method: 'GET',
     }),
 }
