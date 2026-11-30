@@ -82,4 +82,30 @@ public class GroupController : ControllerBase
 
         return Ok(group);
     }
+    
+    [HttpGet("GetLeaderboard/{groupId:guid}")]
+    public async Task<IActionResult> GetLeaderboard(Guid groupId)
+    {
+        if (groupId == Guid.Empty)
+            return BadRequest("GroupId is required.");
+
+        var leaderboard = await _groupService.GetGroupLeaderboard(groupId);
+        if (leaderboard == null)
+            return NotFound("Group not found.");
+
+        return Ok(leaderboard);
+    }
+    
+    [HttpGet("GetRecentWorkouts/{groupId:guid}")]
+    public async Task<IActionResult> GetRecentWorkouts(Guid groupId)
+    {
+        if (groupId == Guid.Empty)
+            return BadRequest("GroupId is required.");
+
+        var workouts = await _groupService.GetRecentGroupWorkouts(groupId);
+        if (workouts == null)
+            return NotFound("Group not found.");
+
+        return Ok(workouts);
+    }
 }

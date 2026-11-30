@@ -1,155 +1,306 @@
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api'
+const API_BASE_URL = import.meta.env?.VITE_API_BASE_URL || '/api'
 // --- TypeScript Interfaces matching C# Backend Models & DTOs ---
 
 export interface LoginRequest {
-  username: string
-  password: string
+    username: string
+    password: string
 }
 
 export interface AuthResponse {
-  userId: string
-  username: string
+    userId: string
+    username: string
 }
 
 export interface CreateUserRequest {
-  id?: string
-  username: string
-  email: string
-  passwordHash: string
-  preferredUnit?: string
-  createdAt?: string
+    id?: string
+    username: string
+    email: string
+    passwordHash: string
+    preferredUnit?: string
+    createdAt?: string
 }
 
 export interface GroupRequest {
-  groupName: string
-  dayLength: string
-  startTimestamp: string
-  endTimestamp: string
-  joinCode: string
-  scoringPreference: string
-  createdById: string
-  groupType: string
+    groupName: string
+    dayLength: string
+    startTimestamp: string
+    endTimestamp: string
+    joinCode: string
+    scoringPreference: string
+    createdById: string
+    groupType: string
 }
 
 export interface AddGroupMemberRequest {
-  groupId?: string
-  joinCode?: string
-  userId: string
+    groupId?: string
+    joinCode?: string
+    userId: string
 }
 
 export interface AddGroupMemberResponse {
-  message?: string
-  groupId?: string
-  groupName?: string
+    message?: string
+    groupId?: string
+    groupName?: string
 }
 
 export interface GroupMemberResponse {
-  userId: string
-  username: string
-  role: string
-  joinedAt: string
-  activeStatus: boolean
+    userId: string
+    username: string
+    role: string
+    joinedAt: string
+    activeStatus: boolean
 }
 
 export interface GroupDataResponse {
-  groupId: string
-  groupName: string
-  dayLength: string
-  startTimestamp: string
-  endTimestamp: string
-  joinCode: string
-  scoringPreference: string
-  createdById: string
-  groupType: string
+    groupId: string
+    groupName: string
+    dayLength: string
+    startTimestamp: string
+    endTimestamp: string
+    joinCode: string
+    scoringPreference: string
+    createdById: string
+    groupType: string
 }
 
 export interface UserGroupResponse {
-  groupId: string
-  groupName: string
-  dayLength: string
-  startTimestamp: string
-  endTimestamp: string
-  scoringPreference: string
-  groupType: string
-  role: string
-  joinedAt: string
-  activeStatus: boolean
+    groupId: string
+    groupName: string
+    dayLength: string
+    startTimestamp: string
+    endTimestamp: string
+    scoringPreference: string
+    groupType: string
+    role: string
+    joinedAt: string
+    activeStatus: boolean
+}
+
+export interface LiftResponse {
+    id: string
+    liftName: string
+    liftType: string
+    muscleGroup: string
+}
+
+export type Lift = LiftResponse
+
+export interface WorkoutSetSummary {
+    liftId: string
+    liftName: string
+    muscleGroup: string
+    setNumber: number
+    weight: number
+    reps: number
+}
+
+export interface WorkoutStatsResponse {
+    workoutId: string
+    startTime: string
+    endTime?: string
+    durationSeconds: number
+    totalVolume: number
+    proofPhotoUrl?: string
+    status: string
+    sets?: WorkoutSetSummary[]
+}
+
+export interface SaveWorkoutSetRequest {
+    liftId: string
+    setNumber: number
+    weight: number
+    reps: number
+}
+
+export interface SaveWorkoutRequest {
+    userId: string
+    startTime: string
+    endTime: string
+    durationSeconds: number
+    totalVolume: number
+    sets: SaveWorkoutSetRequest[]
+    groupIds: string[]
+}
+
+export interface GroupWorkoutPointsSummary {
+    groupId: string
+    groupName: string
+    pointsEarned: number
+    prCount: number
+}
+
+export interface SaveWorkoutResponse {
+    workoutId: string
+    setsSaved: number
+    groupsShared: number
+    groupPoints: GroupWorkoutPointsSummary[]
+}
+
+export interface GroupLeaderboardResponse {
+    rank: number
+    userId: string
+    username: string
+    workoutsCount: number
+    totalVolume: number
+    totalMinutes: number
+    prCount: number
+    points: number
+}
+
+export interface GroupWorkoutLiftSummary {
+    liftName: string
+    setsCount: number
+    topWeight: number
+    topReps: number
+}
+
+export interface GroupWorkoutFeedResponse {
+    workoutId: string
+    userId: string
+    username: string
+    startTime: string
+    sharedAt: string
+    durationSeconds: number
+    totalVolume: number
+    totalSets: number
+    points: number
+    exercises: GroupWorkoutLiftSummary[]
+}
+
+export interface PreviousSetSummary {
+    setNumber: number
+    weight: number
+    reps: number
+}
+
+export interface PreviousLiftPerformanceResponse {
+    liftId: string
+    liftName: string
+    lastPerformedAt: string
+    bestWeight: number
+    bestReps: number
+    lastSets: PreviousSetSummary[]
+}
+
+export interface UserTrophyResponse {
+    id: string
+    groupId: string
+    groupName: string
+    trophyName: string
+    badgeIconUrl?: string
+    awardedAt: string
 }
 
 // --- Generic Request Helper ---
 
-async function request<T> (endpoint: string, options: RequestInit = {}): Promise<T> {
-  const normalizedEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`
-  const url = `${API_BASE_URL}${normalizedEndpoint}`
+async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+    const normalizedEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`
+    const url = `${API_BASE_URL}${normalizedEndpoint}`
 
-  const headers: HeadersInit = {
-    'Content-Type': 'application/json',
-    ...(options.headers || {}),
-  }
+    const headers: HeadersInit = {
+        'Content-Type': 'application/json',
+        ...(options.headers || {}),
+    }
 
-  const response = await fetch(url, {
-    ...options,
-    headers,
-  })
+    const response = await fetch(url, {
+        ...options,
+        headers,
+    })
 
-  if (!response.ok) {
-    const errorText = await response.text().catch(() => 'An error occurred')
-    throw new Error(errorText || `HTTP error ${response.status}`)
-  }
+    if (!response.ok) {
+        const errorText = await response.text().catch(() => 'An error occurred')
+        throw new Error(errorText || `HTTP error ${response.status}`)
+    }
 
-  if (response.status === 204) {
-    return {} as T
-  }
+    if (response.status === 204) {
+        return {} as T
+    }
 
-  return response.json() as Promise<T>
+    return response.json() as Promise<T>
 }
 
 // --- API Service Methods ---
 
 export const userApi = {
-  login: (data: LoginRequest) =>
-    request<AuthResponse>('/User/ConfirmUserLogin', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    }),
+    login: (data: LoginRequest) =>
+        request<AuthResponse>('/User/ConfirmUserLogin', {
+            method: 'POST',
+            body: JSON.stringify(data),
+        }),
 
-  createUser: (data: CreateUserRequest) =>
-    request<AuthResponse>('/User/CreateUser', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    }),
+    createUser: (data: CreateUserRequest) =>
+        request<AuthResponse>('/User/CreateUser', {
+            method: 'POST',
+            body: JSON.stringify(data),
+        }),
 
-  getUserGroups: (userId: string) =>
-    request<UserGroupResponse[]>(`/User/GetUsersGroups/${userId}`, {
-      method: 'GET',
-    }),
+    getUserGroups: (userId: string) =>
+        request<UserGroupResponse[]>(`/User/GetUsersGroups/${userId}`, {
+            method: 'GET',
+        }),
+
+    getUserTrophies(userId: string): Promise<UserTrophyResponse[]> {
+        return request<UserTrophyResponse[]>(`/User/${userId}/trophies`)
+    }
 }
 
 export const groupApi = {
-  createGroup: (data: GroupRequest) =>
-    request<any>('/Group/CreateGroup', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    }),
+    createGroup: (data: GroupRequest) =>
+        request<any>('/Group/CreateGroup', {
+            method: 'POST',
+            body: JSON.stringify(data),
+        }),
 
-  addUser: (data: AddGroupMemberRequest) =>
-    request<AddGroupMemberResponse>('/Group/AddUser', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    }),
+    addUser: (data: AddGroupMemberRequest) =>
+        request<AddGroupMemberResponse>('/Group/AddUser', {
+            method: 'POST',
+            body: JSON.stringify(data),
+        }),
 
-  getAllMembers: (groupId: string) =>
-    request<GroupMemberResponse[]>(`/Group/GetAllMembers/${groupId}`, {
-      method: 'GET',
-    }),
+    getAllMembers: (groupId: string) =>
+        request<GroupMemberResponse[]>(`/Group/GetAllMembers/${groupId}`, {
+            method: 'GET',
+        }),
 
-  getAllGroupData: (groupId: string) =>
-    request<GroupDataResponse>(`/Group/GetAllGroupData/${groupId}`, {
-      method: 'GET',
-    }),
+    getAllGroupData: (groupId: string) =>
+        request<GroupDataResponse>(`/Group/GetAllGroupData/${groupId}`, {
+            method: 'GET',
+        }),
 
-  getGroupByJoinCode: (joinCode: string) =>
-    request<GroupDataResponse>(`/Group/GetGroupByJoinCode/${joinCode}`, {
-      method: 'GET',
-    }),
+    getGroupByJoinCode: (joinCode: string) =>
+        request<GroupDataResponse>(`/Group/GetGroupByJoinCode/${joinCode}`, {
+            method: 'GET',
+        }),
+
+    getLeaderboard: (groupId: string) =>
+        request<GroupLeaderboardResponse[]>(`/Group/GetLeaderboard/${groupId}`, {
+            method: 'GET',
+        }),
+
+    getRecentWorkouts: (groupId: string) =>
+        request<GroupWorkoutFeedResponse[]>(`/Group/GetRecentWorkouts/${groupId}`, {
+            method: 'GET',
+        }),
+}
+
+export const workoutApi = {
+    getAllLifts: () =>
+        request<LiftResponse[]>('/Workout/GetAllLifts', {
+            method: 'GET',
+        }),
+
+    getWorkoutStats(userId: string, days = 7): Promise<WorkoutStatsResponse[]> {
+        return request<WorkoutStatsResponse[]>(`/Workout/GetWorkoutStats/${userId}?days=${days}`)
+    },
+
+    saveWorkout: (data: SaveWorkoutRequest) =>
+        request<SaveWorkoutResponse>('/Workout/SaveWorkout', {
+            method: 'POST',
+            body: JSON.stringify(data),
+        }),
+
+    getPreviousLiftPerformance: (userId: string) =>
+        request<PreviousLiftPerformanceResponse[]>(`/Workout/GetPreviousLiftPerformance/${userId}`, {
+            method: 'GET',
+        }),
 }

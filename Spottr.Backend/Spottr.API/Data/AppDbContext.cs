@@ -13,6 +13,8 @@ public class AppDbContext : DbContext
     public DbSet<User> Users { get; set; }
     public DbSet<Groups> Groups { get; set; }
     public DbSet<GroupMembership> GroupMemberships { get; set; }
+    
+    public DbSet<GroupWorkout> GroupWorkouts { get; set; }
     public DbSet<Workout> Workouts { get; set; }
     public DbSet<WorkoutSet> WorkoutSets { get; set; }
     public DbSet<Lift> Lifts { get; set; }

@@ -12,6 +12,8 @@ public interface IGroupService
     Task<List<GroupMemberResponse>?> GetAllMembers(Guid groupId);
     Task<GroupDataResponse?> GetAllGroupData(Guid groupId);
     Task<GroupDataResponse?> GetGroupByJoinCode(string joinCode);
+    Task<List<GroupLeaderboardResponse>?> GetGroupLeaderboard(Guid groupId);
+    Task<List<GroupWorkoutFeedResponse>?> GetRecentGroupWorkouts(Guid groupId);
 }
 
 public enum AddGroupMemberResult
@@ -112,4 +114,15 @@ public class GroupService : IGroupService
     {
         return _groupReader.GetGroupDataByJoinCode(joinCode);
     }
+    
+    public Task<List<GroupLeaderboardResponse>?> GetGroupLeaderboard(Guid groupId)
+    {
+        return _groupReader.GetGroupLeaderboard(groupId);
+    }
+    
+    public Task<List<GroupWorkoutFeedResponse>?> GetRecentGroupWorkouts(Guid groupId)
+    {
+        return _groupReader.GetRecentGroupWorkouts(groupId);
+    }
+    
 }
