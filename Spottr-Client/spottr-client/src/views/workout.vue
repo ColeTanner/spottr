@@ -237,8 +237,8 @@
                   <template #item="{ props, item }">
                     <v-list-item
                         v-bind="props"
-                        :title="item.raw?.liftName ?? item.liftName"
-                        :subtitle="item.raw?.muscleGroup ?? item.muscleGroup"
+                        :title="item?.liftName ?? item.liftName"
+                        :subtitle="item?.muscleGroup ?? item.muscleGroup"
                     />
                   </template>
                 </v-autocomplete>
