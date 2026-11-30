@@ -11,6 +11,7 @@ public interface IUserService
     Task<bool> CreateUser(User user);
     Task<User?> ConfirmUserLogin(LoginRequest request);
     Task<List<UserGroupResponse>?> GetUsersGroups(Guid userId);
+    Task<List<UserTrophyResponse>?> GetUserTrophies(Guid userId);
 }
 
 public class UserService : IUserService
@@ -72,12 +73,21 @@ public class UserService : IUserService
             throw;
         }
     }
+
     public async Task<List<UserGroupResponse>?> GetUsersGroups(Guid userId)
     {
         if (!await _userReader.UserExists(userId))
             return null;
 
         return await _userReader.GetUsersGroups(userId);
+    }
+
+    public async Task<List<UserTrophyResponse>?> GetUserTrophies(Guid userId)
+    {
+        if (!await _userReader.UserExists(userId))
+            return null;
+
+        return await _userReader.GetUserTrophies(userId);
     }
 
     //private helper methods

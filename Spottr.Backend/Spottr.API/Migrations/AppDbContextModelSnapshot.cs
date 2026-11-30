@@ -53,6 +53,36 @@ namespace Spottr.API.Migrations
                     b.ToTable("GroupMemberships");
                 });
 
+            modelBuilder.Entity("Spottr.API.Models.GroupWorkout", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("GroupId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("PointsEarned")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("PrCount")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("SharedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("WorkoutId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GroupId");
+
+                    b.HasIndex("WorkoutId");
+
+                    b.ToTable("GroupWorkouts");
+                });
+
             modelBuilder.Entity("Spottr.API.Models.Groups", b =>
                 {
                     b.Property<Guid>("GroupId")
@@ -274,6 +304,25 @@ namespace Spottr.API.Migrations
                     b.Navigation("Group");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Spottr.API.Models.GroupWorkout", b =>
+                {
+                    b.HasOne("Spottr.API.Models.Groups", "Group")
+                        .WithMany()
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Spottr.API.Models.Workout", "Workout")
+                        .WithMany()
+                        .HasForeignKey("WorkoutId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Group");
+
+                    b.Navigation("Workout");
                 });
 
             modelBuilder.Entity("Spottr.API.Models.Groups", b =>
