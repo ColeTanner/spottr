@@ -1,5 +1,4 @@
-const API_BASE_URL = import.meta.env?.VITE_API_BASE_URL || '/api'
-// --- TypeScript Interfaces matching C# Backend Models & DTOs ---
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')// --- TypeScript Interfaces matching C# Backend Models & DTOs ---
 
 export interface LoginRequest {
     username: string

@@ -10,8 +10,7 @@ using Spottr.API.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
-
-//ADD DataAccess
+// ADD DataAccess
 builder.Services.AddScoped<IUserReader, UserReader>();
 builder.Services.AddScoped<IUserWriter, UserWriter>();
 builder.Services.AddScoped<IGroupReader, GroupReader>();
@@ -21,27 +20,25 @@ builder.Services.AddScoped<IWorkoutWriter, WorkoutWriter>();
 builder.Services.AddScoped<ITrophyCaseReader, TrophyCaseReader>();
 builder.Services.AddScoped<ITrophyCaseWriter, TrophyCaseWriter>();
 
-//Add Services
+// Add Services
 builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
 builder.Services.AddScoped<IUserService, UserService>();
 builder.Services.AddScoped<IGroupService, GroupService>();
 builder.Services.AddScoped<IWorkoutService, WorkoutService>();
-
 
 // 1. Add PostgreSQL DbContext
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(connectionString));
 
-// 2. Add CORS policy for Vue frontend
+// 2. Add CORS policy for Vue frontend (supports both local Vite dev and deployed Vercel frontend)
 builder.Services.AddCors(options =>
 {
-    options.AddPolicy("AllowVueDev", policy =>
+    options.AddPolicy("AllowFrontend", policy =>
     {
-        policy.WithOrigins("http://localhost:5173") // Default Vite dev server port
+        policy.AllowAnyOrigin()
             .AllowAnyHeader()
-            .AllowAnyMethod()
-            .AllowCredentials();
+            .AllowAnyMethod();
     });
 });
 
@@ -50,7 +47,7 @@ builder.Services.AddControllers();
 // --- ADD SWAGGER / OPENAPI SERVICES HERE ---
 builder.Services.AddOpenApi();
 builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen(); // Generates the Swagger JSON schema
+builder.Services.AddSwaggerGen();
 // --------------------------------------------
 
 var app = builder.Build();
@@ -65,15 +62,15 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI(c =>
     {
         c.SwaggerEndpoint("/swagger/v1/swagger.json", "Spottr API v1");
-        c.RoutePrefix = string.Empty; // <-- CHANGE THIS LINE (Serves Swagger directly at http://localhost:5098)
+        c.RoutePrefix = string.Empty;
     });
     // --------------------------
+
+    app.UseHttpsRedirection();
 }
 
-app.UseHttpsRedirection();
-
-// 3. Enable CORS middleware (must be between UseHttpsRedirection and UseAuthorization)
-app.UseCors("AllowVueDev");
+// 3. Enable CORS middleware (must be before UseAuthorization and MapControllers)
+app.UseCors("AllowFrontend");
 
 app.UseAuthorization();
 
