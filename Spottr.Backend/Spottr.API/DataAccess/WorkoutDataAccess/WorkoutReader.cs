@@ -10,6 +10,7 @@ public interface IWorkoutReader
     Task<bool> UserExists(Guid userId);
     Task<List<WorkoutStatsResponse>> GetWorkoutStats(Guid userId, DateTime start, DateTime end);
     Task<List<Lift>> GetAllLifts();
+    Task<bool> AreStrengthLifts(Guid[] liftIds);
     Task<List<PreviousLiftPerformanceResponse>> GetPreviousLiftPerformance(Guid userId);
 }
 
@@ -36,37 +37,37 @@ public class WorkoutReader : IWorkoutReader
 
         var workoutIds = workouts.Select(w => w.Id).ToList();
 
-        var setsByWorkout = await _context.WorkoutSets
+        var allSets = await _context.WorkoutSets
             .Include(ws => ws.Lift)
             .Where(ws => workoutIds.Contains(ws.WorkoutId))
             .OrderBy(ws => ws.SetNumber)
             .ToListAsync();
 
-        var setsLookup = setsByWorkout
-            .GroupBy(ws => ws.WorkoutId)
-            .ToDictionary(
-                g => g.Key,
-                g => g.Select(ws => new WorkoutSetSummary
-                {
-                    LiftId = ws.LiftId,
-                    LiftName = ws.Lift.LiftName,
-                    MuscleGroup = ws.Lift.MuscleGroup,
-                    SetNumber = ws.SetNumber,
-                    Weight = ws.Weight,
-                    Reps = ws.Reps
-                }).ToList()
-            );
-
-        return workouts.Select(workout => new WorkoutStatsResponse
+        var setsByWorkout = allSets.ToLookup(set => set.WorkoutId);
+        return workouts.Select(workout =>
         {
-            WorkoutId = workout.Id,
-            StartTime = workout.StartTime,
-            EndTime = workout.EndTime,
-            DurationSeconds = workout.DurationSeconds,
-            TotalVolume = workout.TotalVolume,
-            ProofPhotoUrl = workout.ProofPhotoUrl,
-            Status = workout.Status,
-            Sets = setsLookup.TryGetValue(workout.Id, out var sets) ? sets : new List<WorkoutSetSummary>()
+            var sets = setsByWorkout[workout.Id];
+            return new WorkoutStatsResponse
+            {
+                WorkoutId = workout.Id,
+                StartTime = workout.StartTime,
+                EndTime = workout.EndTime,
+                DurationSeconds = workout.DurationSeconds,
+                TotalVolume = workout.TotalVolume,
+                ProofPhotoUrl = workout.ProofPhotoUrl,
+                Status = workout.Status,
+                CardioEntries = CardioEntryData.FromWorkoutSets(sets),
+                Sets = sets.Where(set => !CardioEntryData.IsCardioSet(set))
+                    .Select(set => new WorkoutSetSummary
+                    {
+                        LiftId = set.LiftId,
+                        LiftName = set.Lift.LiftName,
+                        MuscleGroup = set.Lift.MuscleGroup,
+                        SetNumber = set.SetNumber,
+                        Weight = set.Weight,
+                        Reps = set.Reps
+                    }).ToList()
+            };
         }).ToList();
     }
 
@@ -75,12 +76,21 @@ public class WorkoutReader : IWorkoutReader
         return _context.Lifts.ToListAsync();
     }
     
+    public async Task<bool> AreStrengthLifts(Guid[] liftIds)
+    {
+        if (liftIds.Length == 0) return true;
+        var count = await _context.Lifts.CountAsync(lift =>
+            liftIds.Contains(lift.Id) && !EF.Functions.ILike(lift.LiftType.Trim(), CardioEntryData.LiftType));
+        return count == liftIds.Length;
+    }
+
     public async Task<List<PreviousLiftPerformanceResponse>> GetPreviousLiftPerformance(Guid userId)
     {
         var userSets = await _context.WorkoutSets
             .Include(ws => ws.Workout)
             .Include(ws => ws.Lift)
-            .Where(ws => ws.Workout.UserId == userId)
+            .Where(ws => ws.Workout.UserId == userId &&
+                !EF.Functions.ILike(ws.Lift.LiftType.Trim(), CardioEntryData.LiftType))
             .ToListAsync();
 
         return userSets

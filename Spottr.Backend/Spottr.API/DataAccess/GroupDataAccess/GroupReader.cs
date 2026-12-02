@@ -200,16 +200,18 @@ public class GroupReader : IGroupReader
             .Include(ws => ws.Lift)
             .ToListAsync();
 
+        var setsByWorkout = sets.ToLookup(set => set.WorkoutId);
         return recentShared.Select(gw =>
         {
             var workout = gw.Workout;
-            var workoutSets = sets
-                .Where(s => s.WorkoutId == gw.WorkoutId)
+            var workoutSets = setsByWorkout[gw.WorkoutId];
+            var strengthSets = workoutSets
+                .Where(set => !CardioEntryData.IsCardioSet(set))
                 .OrderBy(s => s.Timestamp)
                 .ThenBy(s => s.SetNumber)
                 .ToList();
 
-            var exerciseSummaries = workoutSets
+            var exerciseSummaries = strengthSets
                 .GroupBy(s => s.Lift.LiftName)
                 .Select(g =>
                 {
@@ -237,8 +239,9 @@ public class GroupReader : IGroupReader
                 SharedAt = gw.SharedAt,
                 DurationSeconds = workout.DurationSeconds,
                 TotalVolume = workout.TotalVolume,
-                TotalSets = workoutSets.Count,
+                TotalSets = strengthSets.Count,
                 Points = gw.PointsEarned,
+                CardioEntries = CardioEntryData.FromWorkoutSets(workoutSets),
                 Exercises = exerciseSummaries
             };
         }).ToList();

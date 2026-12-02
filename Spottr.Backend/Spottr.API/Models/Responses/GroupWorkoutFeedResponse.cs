@@ -11,6 +11,7 @@ public class GroupWorkoutFeedResponse
     public decimal TotalVolume { get; set; }
     public int TotalSets { get; set; }
     public int Points { get; set; }
+    public List<CardioEntryData> CardioEntries { get; set; } = new();
     public List<GroupWorkoutLiftSummary> Exercises { get; set; } = new();
 }
 

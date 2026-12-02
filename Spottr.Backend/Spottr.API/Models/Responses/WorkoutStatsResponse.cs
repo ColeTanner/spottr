@@ -19,5 +19,6 @@ public class WorkoutStatsResponse
     public decimal TotalVolume { get; set; }
     public string? ProofPhotoUrl { get; set; }
     public string Status { get; set; } = string.Empty;
+    public List<CardioEntryData> CardioEntries { get; set; } = new();
     public List<WorkoutSetSummary> Sets { get; set; } = new();
 }

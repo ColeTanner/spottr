@@ -41,14 +41,32 @@ public class WorkoutController : ControllerBase
         if (request.UserId == Guid.Empty)
             return BadRequest("UserId is required.");
 
-        if (request.Sets == null || request.Sets.Count == 0)
-            return BadRequest("At least one strength set is required.");
+        if (request.Sets.Count == 0 && request.CardioEntries.Count == 0)
+            return BadRequest("Add at least one strength set or cardio entry.");
 
-        var result = await _workoutService.SaveWorkout(request);
-        if (result == null)
-            return NotFound("User not found.");
+        if (request.Sets.Any(set => set is null || set.Weight < 0 || set.Reps <= 0))
+            return BadRequest("Strength sets need a nonnegative weight and at least one rep.");
 
-        return Ok(result);
+        if (request.CardioEntries.Any(entry =>
+                entry is null || entry.DurationSeconds <= 0 || entry.DistanceMiles is <= 0))
+            return BadRequest("Cardio time and any distance entered must be positive.");
+
+        if (request.CardioEntries.Count > 0)
+        {
+            var seconds = request.GetRecordedDurationSeconds();
+            if (seconds > int.MaxValue || seconds > request.EndTime.Ticks / TimeSpan.TicksPerSecond)
+                return BadRequest("The recorded duration must fit within the workout's end time.");
+        }
+
+        var (result, workout) = await _workoutService.SaveWorkout(request);
+        return result switch
+        {
+            SaveWorkoutResult.Saved => Ok(workout),
+            SaveWorkoutResult.UserNotFound => NotFound("User not found."),
+            SaveWorkoutResult.InvalidStrengthLift => BadRequest("Choose a strength exercise from the catalog. Log cardio using Add cardio."),
+            SaveWorkoutResult.VolumeOutOfRange => BadRequest("The total lifting volume is too large."),
+            _ => throw new InvalidOperationException("Unexpected workout save result.")
+        };
     }
     
     [HttpGet("GetPreviousLiftPerformance/{userId:guid}")]

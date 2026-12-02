@@ -96,6 +96,11 @@ export interface WorkoutSetSummary {
     reps: number
 }
 
+export interface CardioEntry {
+    distanceMiles: number | null
+    durationSeconds: number
+}
+
 export interface WorkoutStatsResponse {
     workoutId: string
     startTime: string
@@ -104,6 +109,7 @@ export interface WorkoutStatsResponse {
     totalVolume: number
     proofPhotoUrl?: string
     status: string
+    cardioEntries?: CardioEntry[]
     sets?: WorkoutSetSummary[]
 }
 
@@ -120,6 +126,7 @@ export interface SaveWorkoutRequest {
     endTime: string
     durationSeconds: number
     totalVolume: number
+    cardioEntries?: CardioEntry[]
     sets: SaveWorkoutSetRequest[]
     groupIds: string[]
 }
@@ -166,6 +173,7 @@ export interface GroupWorkoutFeedResponse {
     totalVolume: number
     totalSets: number
     points: number
+    cardioEntries?: CardioEntry[]
     exercises: GroupWorkoutLiftSummary[]
 }
 

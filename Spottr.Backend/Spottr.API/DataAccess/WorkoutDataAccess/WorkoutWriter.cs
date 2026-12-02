@@ -8,11 +8,12 @@ namespace Spottr.API.DataAccess.WorkoutDataAccess;
 
 public interface IWorkoutWriter
 {
-    Task<SaveWorkoutResponse> SaveWorkout(SaveWorkoutRequest request);
+    Task<SaveWorkoutResponse> SaveWorkout(SaveWorkoutRequest request, decimal strengthVolume);
 }
 
 public class WorkoutWriter : IWorkoutWriter
 {
+    private static readonly Guid DefaultCardioLiftId = new("cd5b6d83-b997-554f-96ce-853988f86111");
     private readonly AppDbContext _context;
 
     public WorkoutWriter(AppDbContext context)
@@ -20,22 +21,25 @@ public class WorkoutWriter : IWorkoutWriter
         _context = context;
     }
 
-    public async Task<SaveWorkoutResponse> SaveWorkout(SaveWorkoutRequest request)
+    public async Task<SaveWorkoutResponse> SaveWorkout(SaveWorkoutRequest request, decimal strengthVolume)
     {
+        var durationSeconds = checked((int)request.GetRecordedDurationSeconds());
         var workout = new Workout
         {
             Id = Guid.NewGuid(),
             UserId = request.UserId,
-            StartTime = request.StartTime,
+            StartTime = request.CardioEntries.Count == 0
+                ? request.StartTime
+                : request.EndTime.AddSeconds(-durationSeconds),
             EndTime = request.EndTime,
-            DurationSeconds = request.DurationSeconds,
-            TotalVolume = request.TotalVolume,
+            DurationSeconds = durationSeconds,
+            TotalVolume = strengthVolume,
             Status = "Completed"
         };
 
         _context.Workouts.Add(workout);
 
-        var workoutSets = request.Sets.Select(s => new WorkoutSet
+        var strengthSets = request.Sets.Select(s => new WorkoutSet
         {
             Id = Guid.NewGuid(),
             WorkoutId = workout.Id,
@@ -46,9 +50,9 @@ public class WorkoutWriter : IWorkoutWriter
             Timestamp = DateTime.UtcNow
         }).ToList();
 
-        if (workoutSets.Count > 0)
+        if (strengthSets.Count > 0)
         {
-            _context.WorkoutSets.AddRange(workoutSets);
+            _context.WorkoutSets.AddRange(strengthSets);
         }
 
         var distinctGroupIds = request.GroupIds.Distinct().ToList();
@@ -61,10 +65,10 @@ public class WorkoutWriter : IWorkoutWriter
                 .Where(g => distinctGroupIds.Contains(g.GroupId))
                 .ToListAsync();
 
-            var liftIdsInWorkout = workoutSets.Select(s => s.LiftId).Distinct().ToList();
+            var liftIdsInWorkout = strengthSets.Select(s => s.LiftId).Distinct().ToList();
 
             // Fetch prior sets for these lifts before this workout to detect PRs
-            var priorUserSets = await _context.WorkoutSets
+            List<WorkoutSet> priorUserSets = liftIdsInWorkout.Count == 0 ? [] : await _context.WorkoutSets
                 .Include(ws => ws.Workout)
                 .Where(ws =>
                     ws.Workout.UserId == request.UserId &&
@@ -81,7 +85,7 @@ public class WorkoutWriter : IWorkoutWriter
             int prCount = 0;
             int newLiftCount = 0;
 
-            foreach (var liftGroup in workoutSets.GroupBy(s => s.LiftId))
+            foreach (var liftGroup in strengthSets.GroupBy(s => s.LiftId))
             {
                 var liftId = liftGroup.Key;
                 double currentBestE1Rm = liftGroup.Max(s => CalculateE1Rm(s.Weight, s.Reps));
@@ -150,15 +154,43 @@ public class WorkoutWriter : IWorkoutWriter
             }
         }
 
+        await using var transaction = await _context.Database.BeginTransactionAsync();
+        if (request.CardioEntries.Count > 0)
+        {
+            var cardioLiftId = await GetOrCreateCardioLiftId();
+            _context.WorkoutSets.AddRange(request.CardioEntries.Select((entry, index) =>
+                entry.ToWorkoutSet(workout.Id, cardioLiftId, index + 1)));
+        }
+
         await _context.SaveChangesAsync();
+        await transaction.CommitAsync();
 
         return new SaveWorkoutResponse
         {
             WorkoutId = workout.Id,
-            SetsSaved = workoutSets.Count,
+            SetsSaved = strengthSets.Count,
             GroupsShared = groupWorkouts.Count,
             GroupPoints = groupPointsSummaries
         };
+    }
+
+    private async Task<Guid> GetOrCreateCardioLiftId()
+    {
+        const string label = CardioEntryData.LiftType;
+        var cardioLifts = _context.Lifts.Where(lift =>
+            EF.Functions.ILike(lift.LiftType.Trim(), label) && EF.Functions.ILike(lift.LiftName.Trim(), label));
+        var existingId = await cardioLifts.OrderBy(lift => lift.Id)
+            .Select(lift => (Guid?)lift.Id).FirstOrDefaultAsync();
+        if (existingId.HasValue) return existingId.Value;
+
+        // A stable primary key lets simultaneous first saves share the same catalog row.
+        await _context.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO "Lifts" ("Id", "LiftName", "LiftType", "MuscleGroup")
+            VALUES ({DefaultCardioLiftId}, {label}, {label}, 'Cardiovascular')
+            ON CONFLICT ("Id") DO NOTHING
+            """);
+        return await cardioLifts.Where(lift => lift.Id == DefaultCardioLiftId)
+            .Select(lift => lift.Id).SingleAsync();
     }
 
     private static double CalculateE1Rm(decimal weight, int reps)

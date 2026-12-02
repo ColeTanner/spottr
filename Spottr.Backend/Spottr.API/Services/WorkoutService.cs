@@ -5,11 +5,19 @@ using Spottr.API.Models;
 
 namespace Spottr.API.Services;
 
+public enum SaveWorkoutResult
+{
+    Saved,
+    UserNotFound,
+    InvalidStrengthLift,
+    VolumeOutOfRange
+}
+
 public interface IWorkoutService
 {
     Task<List<WorkoutStatsResponse>?> GetWorkoutStats(Guid userId, int days = 7);
     Task<List<Lift>> GetAllLifts();
-    Task<SaveWorkoutResponse?> SaveWorkout(SaveWorkoutRequest request);
+    Task<(SaveWorkoutResult Result, SaveWorkoutResponse? Workout)> SaveWorkout(SaveWorkoutRequest request);
     Task<List<PreviousLiftPerformanceResponse>?> GetPreviousLiftPerformance(Guid userId);
 }
 
@@ -39,12 +47,26 @@ public class WorkoutService : IWorkoutService
         return await _workoutReader.GetAllLifts();
     }
 
-    public async Task<SaveWorkoutResponse?> SaveWorkout(SaveWorkoutRequest request)
+    public async Task<(SaveWorkoutResult Result, SaveWorkoutResponse? Workout)> SaveWorkout(SaveWorkoutRequest request)
     {
         if (!await _workoutReader.UserExists(request.UserId))
-            return null;
+            return (SaveWorkoutResult.UserNotFound, null);
 
-        return await _workoutWriter.SaveWorkout(request);
+        var liftIds = request.Sets.Select(set => set.LiftId).Distinct().ToArray();
+        if (!await _workoutReader.AreStrengthLifts(liftIds))
+            return (SaveWorkoutResult.InvalidStrengthLift, null);
+
+        decimal strengthVolume;
+        try
+        {
+            strengthVolume = request.Sets.Sum(set => set.Weight * set.Reps);
+        }
+        catch (OverflowException)
+        {
+            return (SaveWorkoutResult.VolumeOutOfRange, null);
+        }
+
+        return (SaveWorkoutResult.Saved, await _workoutWriter.SaveWorkout(request, strengthVolume));
     }
 
     public async Task<List<PreviousLiftPerformanceResponse>?> GetPreviousLiftPerformance(Guid userId)

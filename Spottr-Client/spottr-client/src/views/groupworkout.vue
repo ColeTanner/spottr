@@ -85,7 +85,7 @@
 
         <v-btn class="start-button" color="primary" size="large" @click="router.push('/workout')">
           <v-icon icon="mdi-dumbbell" start />
-          Start group workout
+          Record workout
         </v-btn>
       </v-card>
 
@@ -183,11 +183,17 @@
 
               <div class="feed-right-meta">
                 <div class="feed-summary-badges">
-                  <span class="feed-stat">{{ Number(item.totalVolume).toLocaleString() }} lbs</span>
-                  <span class="feed-stat-sep">·</span>
                   <span class="feed-stat">{{ formatWorkoutDuration(item.durationSeconds) }}</span>
-                  <span class="feed-stat-sep">·</span>
-                  <span class="feed-stat">{{ item.totalSets }} {{ item.totalSets === 1 ? 'set' : 'sets' }}</span>
+                  <template v-if="item.cardioEntries?.length">
+                    <span class="feed-stat-sep">·</span>
+                    <span class="feed-stat">{{ formatCardioDistance(item.cardioEntries) }}</span>
+                  </template>
+                  <template v-if="item.totalSets || !item.cardioEntries?.length">
+                    <span class="feed-stat-sep">·</span>
+                    <span class="feed-stat">{{ Number(item.totalVolume).toLocaleString() }} lbs</span>
+                    <span class="feed-stat-sep">·</span>
+                    <span class="feed-stat">{{ item.totalSets }} {{ item.totalSets === 1 ? 'set' : 'sets' }}</span>
+                  </template>
                 </div>
 
                 <v-chip
@@ -201,7 +207,7 @@
               </div>
             </div>
 
-            <div v-if="item.exercises && item.exercises.length > 0" class="feed-exercises-row">
+            <div v-if="item.exercises?.length || item.cardioEntries?.length" class="feed-exercises-row">
               <v-chip
                   v-for="ex in item.exercises"
                   :key="ex.liftName"
@@ -212,6 +218,16 @@
               >
                 {{ ex.liftName }} · {{ ex.setsCount }} {{ ex.setsCount === 1 ? 'set' : 'sets' }}
                 <span class="ml-1 opacity-80">({{ ex.topWeight }}×{{ ex.topReps }})</span>
+              </v-chip>
+              <v-chip
+                  v-for="(entry, index) in item.cardioEntries"
+                  :key="`cardio-${index}`"
+                  size="small"
+                  variant="tonal"
+                  color="primary"
+                  class="feed-lift-chip"
+              >
+                Cardio · {{ formatCardioEntry(entry) }}
               </v-chip>
             </div>
           </div>
@@ -243,6 +259,7 @@ import {
 } from '@/Services/API'
 import DeleteGroupDialog from '@/components/DeleteGroupDialog.vue'
 import { useGroupStore } from '@/stores/groupStore'
+import { formatCardioEntry, formatCardioDistance } from '@/utils/cardio'
 import { formatGroupType, formatScoringPreference } from '@/utils/groupLabels'
 
 const router = useRouter()
@@ -386,7 +403,7 @@ function formatWorkoutDuration(seconds: number): string {
   const hrs = Math.floor(seconds / 3600)
   const mins = Math.floor((seconds % 3600) / 60)
   if (hrs > 0) return `${hrs}h ${mins}m`
-  return `${mins}m`
+  return mins > 0 ? `${mins}m` : `${seconds}s`
 }
 
 function formatRelativeTime(isoString: string): string {

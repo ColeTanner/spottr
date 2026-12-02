@@ -110,8 +110,13 @@
               <div class="workout-details">
                 <strong>{{ formatDate(workout.startTime) }}</strong>
                 <span class="muted">
-                  {{ formatDuration(workout.durationSeconds) }} ·
-                  {{ formatVolume(workout.totalVolume) }}
+                  {{ formatDuration(workout.durationSeconds) }}
+                  <template v-if="workout.cardioEntries?.length">
+                    · {{ formatCardioDistance(workout.cardioEntries) }}
+                  </template>
+                  <template v-if="workout.sets?.length || !workout.cardioEntries?.length">
+                    · {{ formatVolume(workout.totalVolume) }}
+                  </template>
                 </span>
               </div>
 
@@ -176,6 +181,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { formatCardioDistance } from '@/utils/cardio'
 import { formatGroupType } from '@/utils/groupLabels'
 import { useRouter } from 'vue-router'
 import {
