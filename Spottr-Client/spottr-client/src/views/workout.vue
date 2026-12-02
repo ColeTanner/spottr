@@ -27,7 +27,7 @@
         </div>
 
         <p class="muted">
-          Track your exercises, sets, reps, and weight as you go.
+          Log strength sets and cardio as you go.
         </p>
 
         <div class="session-actions">
@@ -45,17 +45,25 @@
             <div class="live-timer">
               <v-icon icon="mdi-timer-outline" size="20" class="mr-2" />
               <span class="timer-label">ELAPSED</span>
-              <span class="timer-value">{{ formattedDuration }}</span>
+              <span class="timer-value">{{ formatTimer(elapsedSeconds) }}</span>
             </div>
 
-            <div class="live-stat-pill">
+            <div v-if="totalSetsCompleted || !cardioEntries.length" class="live-stat-pill">
               <span class="timer-label">VOLUME</span>
               <span class="stat-pill-value">{{ totalWeightMoved.toLocaleString() }} <small>lbs</small></span>
             </div>
 
-            <div class="live-stat-pill">
+            <div v-if="totalSetsCompleted || !cardioEntries.length" class="live-stat-pill">
               <span class="timer-label">SETS</span>
               <span class="stat-pill-value">{{ totalSetsCompleted }}</span>
+            </div>
+            <div v-if="cardioEntries.length" class="live-stat-pill">
+              <span class="timer-label">CARDIO</span>
+              <span class="stat-pill-value">{{ formatTimer(totalCardioSeconds) }}</span>
+            </div>
+            <div v-if="cardioEntries.length" class="live-stat-pill">
+              <span class="timer-label">DISTANCE</span>
+              <span class="stat-pill-value">{{ formatCardioDistance(cardioEntries) }}</span>
             </div>
           </div>
         </div>
@@ -76,11 +84,11 @@
           >
             <div class="panel-heading">
               <div>
-                <h2>{{ exercise.exerciseName ? exercise.exerciseName : 'Add an exercise' }}</h2>
+                <h2>{{ exercise.activityType === 'Cardio' ? 'Cardio' : (exercise.exerciseName || 'Add an exercise') }}</h2>
               </div>
 
               <v-btn
-                  v-if="exercises.length > 1 || exercise.loggedSets.length > 0"
+                  v-if="exercises.length > 1 || exercise.loggedSets.length || exercise.cardioEntries.length"
                   variant="text"
                   density="comfortable"
                   color="error"
@@ -205,12 +213,33 @@
               </div>
             </div>
 
+            <div v-if="exercise.cardioEntries.length" class="logged-sets-section">
+              <div class="sets-header">
+                <span class="sets-title">LOGGED CARDIO</span>
+              </div>
+              <div class="set-list">
+                <div v-for="(entry, entryIndex) in exercise.cardioEntries" :key="entryIndex" class="set-row">
+                  <span class="set-val">{{ formatCardioEntry(entry) }}</span>
+                  <v-btn
+                      icon="mdi-trash-can-outline"
+                      variant="text"
+                      density="compact"
+                      color="error"
+                      size="small"
+                      :aria-label="`Remove cardio entry ${entryIndex + 1}`"
+                      @click="exercise.cardioEntries.splice(entryIndex, 1)"
+                  />
+                </div>
+              </div>
+            </div>
+
             <!-- Compact Data Entry Form -->
             <div class="entry-form-container">
-              <div v-if="!exercise.loggedSets.length" class="form-row-top">
+              <div v-if="!exercise.loggedSets.length && !exercise.cardioEntries.length" class="form-row-top">
                 <v-select
                     v-model="exercise.activityType"
                     :items="activityTypes"
+                    @update:model-value="exercise.formError = ''"
                     label="Activity type"
                     variant="outlined"
                     density="compact"
@@ -279,26 +308,16 @@
                     Add set
                   </v-btn>
                 </div>
-
-                <v-alert
-                    v-if="exercise.formError"
-                    type="error"
-                    variant="tonal"
-                    density="compact"
-                    class="mt-2 mb-0"
-                >
-                  {{ exercise.formError }}
-                </v-alert>
               </template>
 
               <template v-else>
                 <div class="form-row-bottom">
                   <v-text-field
                       v-model.number="exercise.distance"
-                      label="Distance (miles)"
+                      label="Distance (miles, optional)"
                       type="number"
                       min="0"
-                      step="0.1"
+                      step="any"
                       variant="outlined"
                       density="compact"
                       hide-details
@@ -310,15 +329,28 @@
                       label="Time (minutes)"
                       type="number"
                       min="0"
+                      step="any"
                       variant="outlined"
                       density="compact"
                       hide-details
                       class="metrics-input"
                   />
+                  <v-btn
+                      color="primary"
+                      variant="tonal"
+                      class="add-set-btn"
+                      height="40"
+                      prepend-icon="mdi-plus"
+                      @click="addCardio(exercise)"
+                  >
+                    Add cardio
+                  </v-btn>
                 </div>
-
-                <p class="muted mt-2 mb-0">Enter the distance and duration for your cardio session.</p>
               </template>
+
+              <v-alert v-if="exercise.formError" type="error" variant="tonal" density="compact" class="mt-2 mb-0">
+                {{ exercise.formError }}
+              </v-alert>
             </div>
           </v-card>
 
@@ -342,7 +374,7 @@
                 variant="flat"
                 size="x-large"
                 block
-                :disabled="totalSetsCompleted === 0"
+                :disabled="!hasLoggedActivity"
                 @click="openSummarySheet"
             >
               <v-icon icon="mdi-check-circle-outline" start size="22" />
@@ -365,6 +397,28 @@
       </v-expand-transition>
     </section>
 
+    <nav class="bottom-nav" aria-label="Main navigation">
+      <v-btn class="bottom-link" variant="text" to="/home">
+        <v-icon icon="mdi-home-outline" />
+        <span>Home</span>
+      </v-btn>
+
+      <v-btn class="bottom-link active-link" variant="text" to="/workouts">
+        <v-icon icon="mdi-dumbbell" />
+        <span>Workouts</span>
+      </v-btn>
+
+      <v-btn class="bottom-link" variant="text" to="/groups">
+        <v-icon icon="mdi-account-group-outline" />
+        <span>Community</span>
+      </v-btn>
+
+      <v-btn class="bottom-link" variant="text" to="/profile">
+        <v-icon icon="mdi-account-outline" />
+        <span>Profile</span>
+      </v-btn>
+    </nav>
+
     <!-- Cancel Workout Confirmation Dialog -->
     <v-dialog v-model="showCancelDialog" max-width="400">
       <v-card class="cancel-dialog" rounded="xl">
@@ -372,7 +426,7 @@
           Cancel Workout
         </v-card-title>
         <v-card-text class="px-6 muted">
-          Are you sure you want to cancel this workout? Your logged sets will not be saved.
+          Are you sure you want to cancel this workout? Canceling discards your logged sets and cardio.
         </v-card-text>
         <v-card-actions class="pa-5 pt-2 justify-end">
           <v-btn variant="text" color="grey-lighten-1" @click="showCancelDialog = false">
@@ -409,20 +463,26 @@
         <div class="stats-grid">
           <div class="stat-box">
             <v-icon icon="mdi-clock-outline" color="#00cfff" size="22" class="mb-1" />
-            <span class="stat-value">{{ formattedDuration }}</span>
+            <span class="stat-value">{{ formatTimer(recordedDurationSeconds) }}</span>
             <span class="stat-label">TIME SPENT</span>
           </div>
 
-          <div class="stat-box">
+          <div v-if="totalSetsCompleted" class="stat-box">
             <v-icon icon="mdi-weight-lifter" color="#00cfff" size="22" class="mb-1" />
             <span class="stat-value">{{ totalWeightMoved.toLocaleString() }} <small>lbs</small></span>
             <span class="stat-label">WEIGHT MOVED</span>
           </div>
 
-          <div class="stat-box">
+          <div v-if="totalSetsCompleted" class="stat-box">
             <v-icon icon="mdi-repeat" color="#00cfff" size="22" class="mb-1" />
             <span class="stat-value">{{ totalSetsCompleted }}</span>
             <span class="stat-label">TOTAL SETS</span>
+          </div>
+
+          <div v-if="cardioEntries.length" class="stat-box">
+            <v-icon icon="mdi-run" color="#00cfff" size="22" class="mb-1" />
+            <span class="stat-value">{{ formatCardioDistance(cardioEntries) }}</span>
+            <span class="stat-label">CARDIO DISTANCE</span>
           </div>
         </div>
 
@@ -525,11 +585,13 @@ import { useRouter } from 'vue-router'
 import {
   userApi,
   workoutApi,
+  type CardioEntry,
   type LiftResponse,
   type SaveWorkoutSetRequest,
   type PreviousLiftPerformanceResponse,
 } from '@/Services/API'
 import { useGroupStore } from '@/stores/groupStore'
+import { formatCardioEntry, formatCardioDistance } from '@/utils/cardio'
 
 type ActivityType = 'Strength' | 'Cardio'
 
@@ -550,8 +612,9 @@ interface ExerciseItem {
   reps: number | null
   formError: string
   loggedSets: LoggedSet[]
-  distance: number | null
-  duration: number | null
+  cardioEntries: CardioEntry[]
+  distance: number | string | null
+  duration: number | string | null
 }
 
 interface UserGroup {
@@ -628,6 +691,7 @@ function createExercise(): ExerciseItem {
     reps: null,
     formError: '',
     loggedSets: [],
+    cardioEntries: [],
     distance: null,
     duration: null,
   }
@@ -658,16 +722,16 @@ const elapsedSeconds = computed(() => {
   return Math.max(0, Math.floor((now.value - startedAt.value) / 1000))
 })
 
-const formattedDuration = computed(() => {
-  const hrs = Math.floor(elapsedSeconds.value / 3600)
-  const mins = Math.floor((elapsedSeconds.value % 3600) / 60)
-  const secs = elapsedSeconds.value % 60
+function formatTimer(seconds: number): string {
+  const hrs = Math.floor(seconds / 3600)
+  const mins = Math.floor((seconds % 3600) / 60)
+  const secs = seconds % 60
 
   if (hrs > 0) {
     return `${hrs}h ${mins}m`
   }
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
-})
+}
 
 // Auto-save active session to localStorage
 watch(
@@ -700,7 +764,12 @@ function restoreActiveWorkout() {
     const parsed = JSON.parse(saved)
     if (parsed.startedAt && Array.isArray(parsed.exercises)) {
       startedAt.value = parsed.startedAt
-      exercises.value = parsed.exercises.length > 0 ? parsed.exercises : [createExercise()]
+      exercises.value = parsed.exercises.length > 0
+          ? parsed.exercises.map((exercise: ExerciseItem) => ({
+              ...exercise,
+              cardioEntries: exercise.cardioEntries ?? [],
+            }))
+          : [createExercise()]
       const maxId = exercises.value.reduce((max, ex) => Math.max(max, ex.id), 0)
       nextExerciseId = maxId + 1
       workoutActive.value = true
@@ -737,7 +806,7 @@ async function fetchLifts() {
         liftName: l.liftName ?? l.LiftName ?? '',
         liftType: l.liftType ?? l.LiftType ?? '',
         muscleGroup: l.muscleGroup ?? l.MuscleGroup ?? '',
-      }))
+      })).filter(lift => lift.liftType.trim().toLowerCase() !== 'cardio')
     } else {
       availableLifts.value = defaultLifts
     }
@@ -873,6 +942,15 @@ const totalSetsCompleted = computed(() => {
   }, 0)
 })
 
+const cardioEntries = computed(() => exercises.value.flatMap(exercise => exercise.cardioEntries))
+const totalCardioSeconds = computed(() =>
+  cardioEntries.value.reduce((sum, entry) => sum + entry.durationSeconds, 0)
+)
+const hasLoggedActivity = computed(() => totalSetsCompleted.value > 0 || cardioEntries.value.length > 0)
+const recordedDurationSeconds = computed(() => totalSetsCompleted.value > 0
+  ? Math.max(elapsedSeconds.value, totalCardioSeconds.value)
+  : totalCardioSeconds.value)
+
 function startWorkout() {
   workoutActive.value = true
   workoutComplete.value = false
@@ -885,6 +963,15 @@ function startWorkout() {
 }
 
 function openSummarySheet() {
+  if (!hasLoggedActivity.value) return
+  const draft = exercises.value.find(exercise => exercise.activityType === 'Cardio' && (
+    (exercise.distance != null && exercise.distance !== '') ||
+    (exercise.duration != null && exercise.duration !== '')
+  ))
+  if (draft) {
+    draft.formError = 'Click Add cardio to log this entry, or clear both fields to finish without it.'
+    return
+  }
   saveErrorMessage.value = ''
   showSummarySheet.value = true
 }
@@ -902,6 +989,7 @@ function confirmCancelWorkout() {
 }
 
 async function confirmFinishWorkout() {
+  if (isSavingWorkout.value) return
   const userId = localStorage.getItem('userId')
   if (!userId) {
     saveErrorMessage.value = 'You must be signed in to save a workout.'
@@ -933,8 +1021,8 @@ async function confirmFinishWorkout() {
     }
   }
 
-  if (setsPayload.length === 0) {
-    saveErrorMessage.value = 'Log at least one strength set before saving your workout.'
+  if (!hasLoggedActivity.value) {
+    saveErrorMessage.value = 'Add a strength set or cardio entry before saving your workout.'
     return
   }
 
@@ -943,6 +1031,7 @@ async function confirmFinishWorkout() {
 
   try {
     const endTimeMs = Date.now()
+    now.value = endTimeMs
     const startTimeMs = startedAt.value ?? endTimeMs
 
     const validActiveGroupIds = selectedGroupIds.value.filter((id) =>
@@ -953,7 +1042,8 @@ async function confirmFinishWorkout() {
       userId,
       startTime: new Date(startTimeMs).toISOString(),
       endTime: new Date(endTimeMs).toISOString(),
-      durationSeconds: elapsedSeconds.value,
+      durationSeconds: recordedDurationSeconds.value,
+      cardioEntries: cardioEntries.value,
       totalVolume: totalWeightMoved.value,
       sets: setsPayload,
       groupIds: validActiveGroupIds,
@@ -1020,6 +1110,29 @@ function removeExercise(index: number) {
   }
 }
 
+function addCardio(exercise: ExerciseItem) {
+  const durationSeconds = Math.round(Number(exercise.duration) * 60)
+  if (!Number.isSafeInteger(durationSeconds) || durationSeconds < 1) {
+    exercise.formError = 'Enter a cardio time of at least one second in minutes.'
+    return
+  }
+  if (totalCardioSeconds.value + durationSeconds > 2_147_483_647) {
+    exercise.formError = 'The total cardio time exceeds the supported workout duration.'
+    return
+  }
+  const distanceMiles = exercise.distance == null || exercise.distance === ''
+      ? null : Number(exercise.distance)
+  if (distanceMiles !== null && (!Number.isFinite(distanceMiles) || distanceMiles <= 0)) {
+    exercise.formError = 'Enter a distance greater than zero, or leave distance blank.'
+    return
+  }
+
+  exercise.cardioEntries.push({ distanceMiles, durationSeconds })
+  exercise.distance = null
+  exercise.duration = null
+  exercise.formError = ''
+}
+
 function addSet(exercise: ExerciseItem) {
   if (!exercise.exerciseName.trim()) {
     exercise.formError = 'Enter an exercise name first.'
@@ -1075,7 +1188,7 @@ function deleteSet(exercise: ExerciseItem, setIdx: number) {
 <style scoped>
 .workout-page {
   min-height: 100%;
-  padding: 24px clamp(18px, 5vw, 56px) 48px;
+  padding: 24px clamp(18px, 5vw, 56px) calc(112px + env(safe-area-inset-bottom));
   background: #041020;
   color: #f7fbff;
 }
@@ -1576,4 +1689,37 @@ function deleteSet(exercise: ExerciseItem, setIdx: number) {
     padding: 14px 18px;
   }
 }
+.bottom-nav {
+  position: fixed;
+  z-index: 5;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  justify-content: space-around;
+  padding: 10px 12px max(10px, env(safe-area-inset-bottom));
+  border-top: 1px solid rgba(126, 170, 205, 0.18);
+  background: rgba(5, 18, 35, 0.97);
+  backdrop-filter: blur(12px);
+}
+
+.bottom-link {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  padding-inline: 0;
+  flex-direction: column;
+  gap: 4px;
+  color: #8aabc6;
+  font-size: 0.75rem;
+}
+
+.bottom-link :deep(.v-icon) {
+  font-size: 25px;
+}
+
+.active-link {
+  color: #00d5ff;
+}
+
 </style>

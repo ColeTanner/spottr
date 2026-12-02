@@ -89,11 +89,15 @@
               <v-icon icon="mdi-clock-outline" size="16" color="#00cfff" />
               {{ formatDuration(workout.durationSeconds) }}
             </span>
-            <span class="meta-pill">
+            <span v-if="workout.cardioEntries?.length" class="meta-pill">
+              <v-icon icon="mdi-run" size="16" color="#00cfff" />
+              {{ formatCardioDistance(workout.cardioEntries) }}
+            </span>
+            <span v-if="workout.sets?.length || !workout.cardioEntries?.length" class="meta-pill">
               <v-icon icon="mdi-weight-lifter" size="16" color="#00cfff" />
               {{ Number(workout.totalVolume || 0).toLocaleString() }} lbs
             </span>
-            <span class="meta-pill">
+            <span v-if="workout.sets?.length || !workout.cardioEntries?.length" class="meta-pill">
               <v-icon icon="mdi-repeat" size="16" color="#00cfff" />
               {{ (workout.sets ?? []).length }} {{ (workout.sets ?? []).length === 1 ? 'set' : 'sets' }}
             </span>
@@ -104,11 +108,22 @@
             <div v-if="expandedIds.has(workout.workoutId)" class="exercise-breakdown" @click.stop>
               <v-divider class="breakdown-divider" />
 
-              <div v-if="!workout.sets || workout.sets.length === 0" class="muted text-body-2 pt-3">
+              <div v-if="!workout.sets?.length && !workout.cardioEntries?.length" class="muted text-body-2 pt-3">
                 No individual set details recorded for this session.
               </div>
 
-              <div v-else class="grouped-lifts">
+              <div v-if="workout.cardioEntries?.length" class="grouped-lifts">
+                <div class="lift-block">
+                  <div class="lift-block-header"><strong>Cardio</strong></div>
+                  <div class="lift-sets-chips">
+                    <span v-for="(entry, index) in workout.cardioEntries" :key="index" class="set-chip">
+                      {{ formatCardioEntry(entry) }}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div v-if="workout.sets?.length" class="grouped-lifts">
                 <div
                     v-for="liftGroup in groupSetsByLift(workout.sets)"
                     :key="liftGroup.liftName"
@@ -148,7 +163,12 @@
         <span>Workouts</span>
       </v-btn>
 
-      <v-btn class="bottom-link" variant="text" to="/home">
+      <v-btn class="bottom-link" variant="text" to="/groups">
+        <v-icon icon="mdi-account-group-outline" />
+        <span>Community</span>
+      </v-btn>
+
+      <v-btn class="bottom-link" variant="text" to="/profile">
         <v-icon icon="mdi-account-outline" />
         <span>Profile</span>
       </v-btn>
@@ -159,6 +179,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
+import { formatCardioEntry, formatCardioDistance } from '@/utils/cardio'
 import { workoutApi, type WorkoutStatsResponse, type WorkoutSetSummary } from '@/Services/API'
 
 const router = useRouter()
@@ -209,6 +230,7 @@ function formatDuration(seconds: number): string {
 
 function buildWorkoutTitle(workout: WorkoutStatsResponse): string {
   const sets = workout.sets ?? []
+  if (workout.cardioEntries?.length) return sets.length ? 'Strength & Cardio' : 'Cardio Session'
   if (sets.length === 0) return 'Strength Session'
 
   const muscles = Array.from(new Set(sets.map((s) => s.muscleGroup).filter(Boolean)))
@@ -503,7 +525,9 @@ onMounted(() => {
 
 .bottom-link {
   display: flex;
-  min-width: 70px;
+  min-width: 0;
+  flex: 1;
+  padding-inline: 0;
   flex-direction: column;
   gap: 4px;
   color: #8aabc6;

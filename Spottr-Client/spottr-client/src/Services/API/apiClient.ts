@@ -1,4 +1,6 @@
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')// --- TypeScript Interfaces matching C# Backend Models & DTOs ---
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
+
+// --- TypeScript Interfaces matching C# Backend Models & DTOs ---
 
 export interface LoginRequest {
     username: string
@@ -70,6 +72,7 @@ export interface UserGroupResponse {
     endTimestamp: string
     scoringPreference: string
     groupType: string
+    createdById: string
     role: string
     joinedAt: string
     activeStatus: boolean
@@ -93,6 +96,11 @@ export interface WorkoutSetSummary {
     reps: number
 }
 
+export interface CardioEntry {
+    distanceMiles: number | null
+    durationSeconds: number
+}
+
 export interface WorkoutStatsResponse {
     workoutId: string
     startTime: string
@@ -101,6 +109,7 @@ export interface WorkoutStatsResponse {
     totalVolume: number
     proofPhotoUrl?: string
     status: string
+    cardioEntries?: CardioEntry[]
     sets?: WorkoutSetSummary[]
 }
 
@@ -117,6 +126,7 @@ export interface SaveWorkoutRequest {
     endTime: string
     durationSeconds: number
     totalVolume: number
+    cardioEntries?: CardioEntry[]
     sets: SaveWorkoutSetRequest[]
     groupIds: string[]
 }
@@ -163,6 +173,7 @@ export interface GroupWorkoutFeedResponse {
     totalVolume: number
     totalSets: number
     points: number
+    cardioEntries?: CardioEntry[]
     exercises: GroupWorkoutLiftSummary[]
 }
 
@@ -245,9 +256,15 @@ export const userApi = {
 
 export const groupApi = {
     createGroup: (data: GroupRequest) =>
-        request<any>('/Group/CreateGroup', {
+        request<GroupDataResponse>('/Group/CreateGroup', {
             method: 'POST',
             body: JSON.stringify(data),
+        }),
+
+    deleteGroup: (groupId: string, credentials: LoginRequest) =>
+        request<void>(`/Group/DeleteGroup/${encodeURIComponent(groupId)}`, {
+            method: 'DELETE',
+            body: JSON.stringify(credentials),
         }),
 
     addUser: (data: AddGroupMemberRequest) =>

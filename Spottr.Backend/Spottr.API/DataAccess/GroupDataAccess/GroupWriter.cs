@@ -1,4 +1,5 @@
-﻿using Spottr.API.Data;
+﻿using Microsoft.EntityFrameworkCore;
+using Spottr.API.Data;
 using Spottr.API.Models;
 
 namespace Spottr.API.DataAccess.GroupDataAccess;
@@ -7,6 +8,7 @@ public interface IGroupWriter
 {
     Task CreateGroup(Groups group);
     Task AddMembership(GroupMembership membership);
+    Task<bool> DeleteGroupIfCreator(Guid groupId, Guid authenticatedUserId);
 }
 
 public class GroupWriter : IGroupWriter
@@ -28,5 +30,14 @@ public class GroupWriter : IGroupWriter
     {
         _context.GroupMemberships.Add(membership);
         await _context.SaveChangesAsync();
+    }
+
+    public async Task<bool> DeleteGroupIfCreator(Guid groupId, Guid authenticatedUserId)
+    {
+        var deleted = await _context.Groups
+            .Where(group => group.GroupId == groupId && group.CreatedById == authenticatedUserId)
+            .ExecuteDeleteAsync();
+
+        return deleted == 1;
     }
 }

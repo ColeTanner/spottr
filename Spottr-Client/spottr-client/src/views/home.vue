@@ -3,9 +3,9 @@
     <header class="dashboard-header">
       <div class="header-inner">
         <div class="brand-block">
-          <v-avatar class="user-avatar" size="58" @click="profileOpen = true">
-            {{ userInitial }}
-          </v-avatar>
+          <router-link class="profile-link" to="/profile" aria-label="Go to your profile">
+            <v-avatar class="user-avatar" size="58">{{ userInitial }}</v-avatar>
+          </router-link>
 
           <div class="brand-text">
             <span class="brand-eyebrow">SPOTTR</span>
@@ -14,6 +14,12 @@
             </h1>
           </div>
         </div>
+
+        <nav class="top-nav" aria-label="Dashboard navigation">
+          <v-btn variant="text" to="/groups">Groups</v-btn>
+          <v-btn variant="text" to="/goals">Goals</v-btn>
+          <v-btn variant="text" to="/friends">Friends</v-btn>
+        </nav>
 
         <v-btn
             class="header-workout-btn"
@@ -124,7 +130,7 @@
               @click="navigateToGroup(group)"
           >
             <h3>{{ group.name }}</h3>
-            <p class="group-type">{{ group.type }}</p>
+            <p class="group-type">{{ formatGroupType(group.type) }}</p>
 
             <p class="days-left">
               <v-icon icon="mdi-clock-outline" size="20" />
@@ -239,7 +245,12 @@
         <span>Workouts</span>
       </v-btn>
 
-      <v-btn class="bottom-link" variant="text" @click="profileOpen = true">
+      <v-btn class="bottom-link" variant="text" to="/groups">
+        <v-icon icon="mdi-account-group-outline" />
+        <span>Community</span>
+      </v-btn>
+
+      <v-btn class="bottom-link" variant="text" to="/profile">
         <v-icon icon="mdi-account-outline" />
         <span>Profile</span>
       </v-btn>
@@ -326,7 +337,7 @@
               <div class="modal-group-header">
                 <div>
                   <h3 class="modal-group-title">{{ group.name }}</h3>
-                  <span class="modal-group-type">{{ group.type }}</span>
+                  <span class="modal-group-type">{{ formatGroupType(group.type) }}</span>
                 </div>
                 <span class="modal-group-days">
                   <v-icon icon="mdi-clock-outline" size="18" />
@@ -415,7 +426,7 @@
               <div class="modal-group-header">
                 <div>
                   <h3 class="modal-group-title">{{ group.name }}</h3>
-                  <span class="modal-group-type">{{ group.type }}</span>
+                  <span class="modal-group-type">{{ formatGroupType(group.type) }}</span>
                 </div>
                 <v-chip size="small" color="default" variant="tonal" prepend-icon="mdi-check-circle-outline">
                   {{ group.endedDateLabel ? `Ended ${group.endedDateLabel}` : 'Completed' }}
@@ -559,6 +570,8 @@
             <v-select
                 v-model="newGroupData.groupType"
                 :items="groupTypeOptions"
+                item-title="title"
+                item-value="value"
                 label="Group Type"
                 prepend-inner-icon="mdi-dumbbell"
                 variant="outlined"
@@ -570,6 +583,8 @@
             <v-select
                 v-model="newGroupData.scoringPreference"
                 :items="scoringPreferenceOptions"
+                item-title="title"
+                item-value="value"
                 label="Scoring Preference"
                 prepend-inner-icon="mdi-trophy-outline"
                 variant="outlined"
@@ -593,20 +608,6 @@
           >
             Create Group
           </v-btn>
-        </v-card-actions>
-      </v-card>
-    </v-dialog>
-
-    <v-dialog v-model="profileOpen" max-width="380">
-      <v-card class="dialog-card" rounded="xl">
-        <v-card-title>Profile</v-card-title>
-        <v-card-text class="muted-text">
-          Signed in as {{ currentUsername || 'Spottr Athlete' }}.
-        </v-card-text>
-        <v-card-actions>
-          <v-btn variant="text" color="error" @click="handleSignOut">Sign out</v-btn>
-          <v-spacer />
-          <v-btn variant="text" @click="profileOpen = false">Close</v-btn>
         </v-card-actions>
       </v-card>
     </v-dialog>
@@ -638,6 +639,7 @@ import {
   type UserTrophyResponse,
 } from '@/Services/API'
 import { useGroupStore } from '@/stores/groupStore'
+import { formatGroupType } from '@/utils/groupLabels'
 
 const route = useRoute()
 const router = useRouter()
@@ -646,10 +648,11 @@ const groupStore = useGroupStore()
 const savedWorkoutSnackbar = ref(false)
 const savedWorkoutMessage = ref('')
 
-export interface GroupDisplay {
+interface GroupDisplay {
   id: string
   name: string
   type: string
+  createdById: string
   daysLeft: number
   done: number
   total: number
@@ -699,21 +702,21 @@ const createErrorMessage = ref('')
 const newGroupData = ref({
   groupName: '',
   dayLength: '14',
-  groupType: 'General Fitness',
+  groupType: 'GENERAL_FITNESS',
   scoringPreference: 'BALANCED',
 })
 
 const groupTypeOptions = [
-  'General Fitness',
-  'Strength Training',
-  'Cardio & Endurance',
+  { title: 'General Fitness', value: 'GENERAL_FITNESS' },
+  { title: 'Strength Training', value: 'STRENGTH_TRAINING' },
+  { title: 'Cardio & Endurance', value: 'CARDIO_ENDURANCE' },
 ]
 
 const scoringPreferenceOptions = [
-  'BALANCED',
-  'TOTAL WEIGHT',
-  'PROGRESSIVE OVERLOAD',
-  'TIME SPENT',
+  { title: 'Balanced', value: 'BALANCED' },
+  { title: 'Total Weight', value: 'TOTAL_WEIGHT' },
+  { title: 'Progressive Overload', value: 'PROGRESSIVE_OVERLOAD' },
+  { title: 'Time Spent', value: 'TIME_SPENT' },
 ]
 
 const userInitial = computed(() => {
@@ -812,6 +815,7 @@ function navigateToGroup(group: GroupDisplay) {
     groupId: group.id,
     groupName: group.name,
     groupType: group.type,
+    createdById: group.createdById,
     dayLength: String(group.total),
     daysLeft: group.daysLeft,
     total: group.total,
@@ -920,18 +924,19 @@ async function handleCreateGroup() {
       groupType: newGroupData.value.groupType,
     })
 
-    const createdGroupId = createdGroup?.groupId || createdGroup?.id || ''
+    const createdGroupId = createdGroup.groupId
 
     createGroupOpen.value = false
     await fetchUserGroups()
 
     groupStore.setSelectedGroup({
       groupId: createdGroupId,
-      groupName: createdGroup?.groupName || newGroupData.value.groupName,
-      groupType: createdGroup?.groupType || newGroupData.value.groupType,
+      groupName: createdGroup.groupName || newGroupData.value.groupName,
+      groupType: createdGroup.groupType || newGroupData.value.groupType,
+      createdById: createdGroup.createdById || userId,
       dayLength: String(parsedDays),
-      scoringPreference: createdGroup?.scoringPreference || newGroupData.value.scoringPreference,
-      joinCode: createdGroup?.joinCode || joinCode,
+      scoringPreference: createdGroup.scoringPreference || newGroupData.value.scoringPreference,
+      joinCode: createdGroup.joinCode || joinCode,
       daysLeft: parsedDays,
       total: parsedDays,
     })
@@ -939,7 +944,7 @@ async function handleCreateGroup() {
     newGroupData.value = {
       groupName: '',
       dayLength: '14',
-      groupType: 'General Fitness',
+      groupType: 'GENERAL_FITNESS',
       scoringPreference: 'BALANCED',
     }
 
@@ -984,6 +989,7 @@ async function fetchUserGroups() {
           id: g.groupId ?? g.GroupId,
           name: g.groupName ?? g.GroupName,
           type: (g.groupType ?? g.GroupType) || 'General group',
+          createdById: g.createdById ?? g.CreatedById,
           daysLeft,
           done: isEnded ? totalDays : Math.max(0, Math.min(totalDays, totalDays - daysLeft)),
           total: totalDays,
@@ -1037,12 +1043,6 @@ async function fetchUserTrophies() {
   }
 }
 
-function handleSignOut() {
-  localStorage.removeItem('userId')
-  localStorage.removeItem('username')
-  router.push('/login')
-}
-
 onMounted(() => {
   if (typeof route.query.savedToast === 'string' && route.query.savedToast) {
     savedWorkoutMessage.value = route.query.savedToast
@@ -1056,7 +1056,6 @@ onMounted(() => {
   fetchUserTrophies()
 })
 
-const profileOpen = ref(false)
 const seeAllGroupsOpen = ref(false)
 const pastGroupsOpen = ref(false)
 </script>
@@ -1082,6 +1081,25 @@ const pastGroupsOpen = ref(false)
   gap: 20px;
   width: min(100%, 1088px);
   margin: 0 auto;
+}
+
+.profile-link {
+  display: inline-flex;
+  flex-shrink: 0;
+  border-radius: 50%;
+  text-decoration: none;
+}
+
+.profile-link:focus-visible {
+  outline: 2px solid #00d5ff;
+  outline-offset: 4px;
+}
+
+.top-nav {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  color: #8aabc6;
 }
 
 .brand-block {
@@ -1546,6 +1564,16 @@ const pastGroupsOpen = ref(false)
 }
 
 @media (max-width: 760px) {
+  .header-inner {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .top-nav {
+    order: 1;
+    width: 100%;
+  }
+
   .group-card {
     width: 265px;
     min-width: 265px;

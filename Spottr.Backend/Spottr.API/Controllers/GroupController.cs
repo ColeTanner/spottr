@@ -1,5 +1,6 @@
 ﻿using Microsoft.AspNetCore.Mvc;
 using Spottr.API.Models.Requests.GroupRequests;
+using Spottr.API.Models.Requests.UserRequests;
 using Spottr.API.Services;
 
 namespace Spottr.API.Controllers;
@@ -9,10 +10,12 @@ namespace Spottr.API.Controllers;
 public class GroupController : ControllerBase
 {
     private readonly IGroupService _groupService;
+    private readonly IUserService _userService;
 
-    public GroupController(IGroupService groupService)
+    public GroupController(IGroupService groupService, IUserService userService)
     {
         _groupService = groupService;
+        _userService = userService;
     }
 
     [HttpPost("CreateGroup")]
@@ -23,6 +26,26 @@ public class GroupController : ControllerBase
             return BadRequest("Creator not found");
 
         return StatusCode(StatusCodes.Status201Created, group);
+    }
+
+    [HttpDelete("DeleteGroup/{groupId:guid}")]
+    public async Task<IActionResult> DeleteGroup(Guid groupId, [FromBody] LoginRequest credentials)
+    {
+        if (groupId == Guid.Empty)
+            return BadRequest("GroupId is required.");
+
+        var user = await _userService.ConfirmUserLogin(credentials);
+        if (user == null)
+            return Unauthorized("Your password could not be verified.");
+
+        var result = await _groupService.DeleteGroup(groupId, user.Id);
+        return result switch
+        {
+            DeleteGroupResult.Deleted => NoContent(),
+            DeleteGroupResult.NotCreator => StatusCode(StatusCodes.Status403Forbidden,
+                "Only the group creator can delete this group."),
+            _ => NotFound("Group not found.")
+        };
     }
 
     [HttpPost("AddUser")]

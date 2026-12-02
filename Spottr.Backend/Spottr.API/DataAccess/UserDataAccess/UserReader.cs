@@ -39,6 +39,7 @@ public class UserReader : IUserReader
                 EndTimestamp = membership.Group.EndTimestamp,
                 ScoringPreference = membership.Group.ScoringPreference,
                 GroupType = membership.Group.GroupType,
+                CreatedById = membership.Group.CreatedById,
                 Role = membership.Role,
                 JoinedAt = membership.JoinedAt,
                 ActiveStatus = membership.ActiveStatus

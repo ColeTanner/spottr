@@ -9,15 +9,35 @@
         <p class="eyebrow">SPOTTR COMMUNITY</p>
         <h1 class="group-page-title">{{ displayGroupName }}</h1>
       </div>
+      <v-spacer />
+      <v-btn
+        v-if="isGroupCreator"
+        class="delete-group-button"
+        color="error"
+        variant="tonal"
+        prepend-icon="mdi-trash-can-outline"
+        @click="deleteDialogOpen = true"
+      >
+        Delete group
+      </v-btn>
     </header>
+
+    <DeleteGroupDialog
+      v-if="deleteDialogOpen && isGroupCreator && groupStore.currentGroup?.groupId"
+      :key="groupStore.currentGroup.groupId"
+      :group-id="groupStore.currentGroup.groupId"
+      :group-name="displayGroupName"
+      @close="deleteDialogOpen = false"
+      @deleted="onGroupDeleted"
+    />
 
     <section class="group-content">
       <v-card class="panel group-overview" rounded="xl" elevation="0">
         <div class="overview-top">
           <div>
-            <p class="eyebrow">{{ displayGroupType.toUpperCase() }}</p>
+            <p class="eyebrow">{{ formatGroupType(displayGroupType) }}</p>
             <h2>Challenge Overview</h2>
-            <p class="muted">{{ displayGroupType }} · {{ memberCountText }}</p>
+            <p class="muted">{{ formatGroupType(displayGroupType) }} · {{ memberCountText }}</p>
           </div>
 
           <div class="group-badge">
@@ -27,7 +47,7 @@
 
         <div class="group-metadata-chips mb-4">
           <v-chip size="small" color="primary" variant="tonal" prepend-icon="mdi-trophy-outline">
-            Scoring: {{ displayScoringPreference }}
+            Scoring: {{ formatScoringPreference(displayScoringPreference) }}
           </v-chip>
           <v-chip size="small" color="primary" variant="tonal" prepend-icon="mdi-calendar-range">
             {{ displayDayLength }} days challenge
@@ -65,7 +85,7 @@
 
         <v-btn class="start-button" color="primary" size="large" @click="router.push('/workout')">
           <v-icon icon="mdi-dumbbell" start />
-          Start group workout
+          Record workout
         </v-btn>
       </v-card>
 
@@ -163,11 +183,17 @@
 
               <div class="feed-right-meta">
                 <div class="feed-summary-badges">
-                  <span class="feed-stat">{{ Number(item.totalVolume).toLocaleString() }} lbs</span>
-                  <span class="feed-stat-sep">·</span>
                   <span class="feed-stat">{{ formatWorkoutDuration(item.durationSeconds) }}</span>
-                  <span class="feed-stat-sep">·</span>
-                  <span class="feed-stat">{{ item.totalSets }} {{ item.totalSets === 1 ? 'set' : 'sets' }}</span>
+                  <template v-if="item.cardioEntries?.length">
+                    <span class="feed-stat-sep">·</span>
+                    <span class="feed-stat">{{ formatCardioDistance(item.cardioEntries) }}</span>
+                  </template>
+                  <template v-if="item.totalSets || !item.cardioEntries?.length">
+                    <span class="feed-stat-sep">·</span>
+                    <span class="feed-stat">{{ Number(item.totalVolume).toLocaleString() }} lbs</span>
+                    <span class="feed-stat-sep">·</span>
+                    <span class="feed-stat">{{ item.totalSets }} {{ item.totalSets === 1 ? 'set' : 'sets' }}</span>
+                  </template>
                 </div>
 
                 <v-chip
@@ -181,7 +207,7 @@
               </div>
             </div>
 
-            <div v-if="item.exercises && item.exercises.length > 0" class="feed-exercises-row">
+            <div v-if="item.exercises?.length || item.cardioEntries?.length" class="feed-exercises-row">
               <v-chip
                   v-for="ex in item.exercises"
                   :key="ex.liftName"
@@ -193,6 +219,16 @@
                 {{ ex.liftName }} · {{ ex.setsCount }} {{ ex.setsCount === 1 ? 'set' : 'sets' }}
                 <span class="ml-1 opacity-80">({{ ex.topWeight }}×{{ ex.topReps }})</span>
               </v-chip>
+              <v-chip
+                  v-for="(entry, index) in item.cardioEntries"
+                  :key="`cardio-${index}`"
+                  size="small"
+                  variant="tonal"
+                  color="primary"
+                  class="feed-lift-chip"
+              >
+                Cardio · {{ formatCardioEntry(entry) }}
+              </v-chip>
             </div>
           </div>
         </div>
@@ -200,7 +236,7 @@
 
       <v-card class="panel activity-panel" rounded="xl" elevation="0">
         <p class="eyebrow">SCORING BREAKDOWN</p>
-        <h2>{{ displayScoringPreference }}</h2>
+        <h2>{{ formatScoringPreference(displayScoringPreference) }}</h2>
         <p class="muted">
           {{ scoringDescription }}
         </p>
@@ -221,7 +257,10 @@ import {
   type GroupLeaderboardResponse,
   type GroupWorkoutFeedResponse,
 } from '@/Services/API'
+import DeleteGroupDialog from '@/components/DeleteGroupDialog.vue'
 import { useGroupStore } from '@/stores/groupStore'
+import { formatCardioEntry, formatCardioDistance } from '@/utils/cardio'
+import { formatGroupType, formatScoringPreference } from '@/utils/groupLabels'
 
 const router = useRouter()
 const route = useRoute()
@@ -229,6 +268,7 @@ const groupStore = useGroupStore()
 
 const copiedSnackbar = ref(false)
 const currentUserId = ref(localStorage.getItem('userId') || '')
+const deleteDialogOpen = ref(false)
 const leaderboardData = ref<GroupLeaderboardResponse[]>([])
 const isLoadingLeaderboard = ref(false)
 
@@ -304,6 +344,17 @@ const progressPercent = computed(() => {
   return (progressCompleted.value / progressTotal.value) * 100
 })
 
+const isGroupCreator = computed(() => {
+  const group = groupStore.currentGroup
+  const routeGroupId = (route.query.groupId as string) || group?.groupId
+
+  if (!group || !currentUserId.value || !routeGroupId) {
+    return false
+  }
+
+  return group.groupId === routeGroupId && group.createdById === currentUserId.value
+})
+
 const liveMembers = computed(() => groupStore.currentMembers)
 
 const memberCountText = computed(() => {
@@ -352,7 +403,7 @@ function formatWorkoutDuration(seconds: number): string {
   const hrs = Math.floor(seconds / 3600)
   const mins = Math.floor((seconds % 3600) / 60)
   if (hrs > 0) return `${hrs}h ${mins}m`
-  return `${mins}m`
+  return mins > 0 ? `${mins}m` : `${seconds}s`
 }
 
 function formatRelativeTime(isoString: string): string {
@@ -437,6 +488,7 @@ async function fetchRecentWorkouts(groupId: string) {
 }
 
 async function loadGroupDetails() {
+  currentUserId.value = localStorage.getItem('userId') || ''
   const groupId = (route.query.groupId as string) || groupStore.currentGroup?.groupId || ''
   if (!groupId) return
 
@@ -445,6 +497,14 @@ async function loadGroupDetails() {
     fetchLeaderboard(groupId),
     fetchRecentWorkouts(groupId),
   ])
+}
+
+function onGroupDeleted(groupId: string) {
+  deleteDialogOpen.value = false
+  if (groupStore.currentGroup?.groupId === groupId) {
+    groupStore.clearGroup()
+    router.replace('/groups')
+  }
 }
 
 onMounted(() => {
@@ -478,6 +538,10 @@ onMounted(() => {
   align-items: center;
   gap: 16px;
   margin: 0 auto 28px;
+}
+
+.delete-group-button {
+  flex-shrink: 0;
 }
 
 .header-titles {
