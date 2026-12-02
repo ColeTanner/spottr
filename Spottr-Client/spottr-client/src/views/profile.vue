@@ -75,13 +75,16 @@
             <v-icon icon="mdi-trophy-outline" color="primary" size="28" />
           </div>
 
-          <div class="trophy-grid">
-            <article v-for="trophy in trophies" :key="trophy.name" class="trophy-card">
-              <span class="trophy-emoji">{{ trophy.emoji }}</span>
-              <strong>{{ trophy.name }}</strong>
-              <span class="muted">{{ trophy.caption }}</span>
+          <p v-if="isLoading" class="muted">Loading trophies…</p>
+          <p v-else-if="trophiesError" class="error-text">{{ trophiesError }}</p>
+          <div v-else-if="trophies.length" class="trophy-grid">
+            <article v-for="trophy in trophies" :key="trophy.id" class="trophy-card">
+              <v-icon :icon="trophy.badgeIconUrl || 'mdi-trophy'" color="amber" size="32" />
+              <strong>{{ trophy.trophyName }}</strong>
+              <span class="muted">{{ trophy.groupName }}</span>
             </article>
           </div>
+          <p v-else class="muted">Win a group challenge to earn your first trophy.</p>
         </v-card>
 
         <v-card class="panel section-card" rounded="xl" elevation="0">
@@ -179,6 +182,7 @@ import {
   userApi,
   workoutApi,
   type UserGroupResponse,
+  type UserTrophyResponse,
   type WorkoutStatsResponse,
 } from '@/Services/API'
 import { useGroupStore } from '@/stores/groupStore'
@@ -190,6 +194,8 @@ const userId = ref(localStorage.getItem('userId') || '')
 const username = ref(localStorage.getItem('username') || 'Spottr Athlete')
 const groups = ref<UserGroupResponse[]>([])
 const workouts = ref<WorkoutStatsResponse[]>([])
+const trophies = ref<UserTrophyResponse[]>([])
+const trophiesError = ref('')
 const isLoading = ref(false)
 const workoutError = ref('')
 const groupsError = ref('')
@@ -215,13 +221,6 @@ const stats = computed(() => [
   { label: 'Training time', value: formatDuration(totalDuration.value), icon: 'mdi-clock-outline' },
   { label: 'Groups joined', value: String(groups.value.length), icon: 'mdi-account-group-outline' },
 ])
-
-// These are the same sample trophies currently displayed on the dashboard.
-const trophies = [
-  { name: 'Iron Mule', emoji: '🫏', caption: 'Strength and grit' },
-  { name: 'Clockwork', emoji: '⚙️', caption: 'Built through consistency' },
-  { name: 'Early Bird', emoji: '🐦', caption: 'A strong start to the day' },
-]
 
 function formatVolume(volume: number) {
   return `${Math.round(volume).toLocaleString()} lb`
@@ -256,10 +255,12 @@ async function loadProfile() {
   isLoading.value = true
   workoutError.value = ''
   groupsError.value = ''
+  trophiesError.value = ''
 
-  const [groupsResult, workoutsResult] = await Promise.allSettled([
+  const [groupsResult, workoutsResult, trophiesResult] = await Promise.allSettled([
     userApi.getUserGroups(userId.value),
     workoutApi.getWorkoutStats(userId.value),
+    userApi.getUserTrophies(userId.value),
   ])
 
   if (groupsResult.status === 'fulfilled' && Array.isArray(groupsResult.value)) {
@@ -272,6 +273,12 @@ async function loadProfile() {
     workouts.value = workoutsResult.value
   } else if (workoutsResult.status === 'rejected') {
     workoutError.value = workoutsResult.reason?.message || 'Could not load workout stats.'
+  }
+
+  if (trophiesResult.status === 'fulfilled') {
+    trophies.value = trophiesResult.value
+  } else {
+    trophiesError.value = 'Could not load your trophies.'
   }
 
   isLoading.value = false
@@ -445,17 +452,6 @@ onMounted(loadProfile)
   text-align: center;
 }
 
-.trophy-emoji {
-  display: grid;
-  width: 62px;
-  height: 62px;
-  place-items: center;
-  border: 2px solid rgba(0, 207, 255, 0.38);
-  border-radius: 50%;
-  background: rgba(0, 207, 255, 0.09);
-  font-size: 1.8rem;
-}
-
 .trophy-card strong {
   font-size: 0.9rem;
 }
@@ -548,13 +544,7 @@ onMounted(loadProfile)
     padding: 12px 5px;
   }
 
-  .trophy-emoji {
-    width: 52px;
-    height: 52px;
-    font-size: 1.5rem;
-  }
-
-  .trophy-card strong {
+    .trophy-card strong {
     font-size: 0.8rem;
   }
 }

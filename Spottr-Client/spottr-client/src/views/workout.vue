@@ -30,111 +30,506 @@
           Track your exercises, sets, reps, and weight as you go.
         </p>
 
-        <v-btn
-          :color="workoutActive ? 'error' : 'primary'"
-          size="large"
-          @click="toggleWorkout"
-        >
-          <v-icon
-            :icon="workoutActive ? 'mdi-stop-circle-outline' : 'mdi-play-circle-outline'"
-            start
-          />
-          {{ workoutActive ? 'Finish Workout' : 'Start Workout' }}
-        </v-btn>
+        <div class="session-actions">
+          <v-btn
+              v-if="!workoutActive"
+              color="primary"
+              size="large"
+              @click="startWorkout"
+          >
+            <v-icon icon="mdi-play-circle-outline" start />
+            Start Workout
+          </v-btn>
 
-        <v-alert v-if="workoutComplete" class="completion-alert" type="success" variant="tonal">
-          Workout completed.
-        </v-alert>
-      </v-card>
+          <div v-else class="live-metrics-bar">
+            <div class="live-timer">
+              <v-icon icon="mdi-timer-outline" size="20" class="mr-2" />
+              <span class="timer-label">ELAPSED</span>
+              <span class="timer-value">{{ formattedDuration }}</span>
+            </div>
 
-      <v-card class="panel" rounded="xl" elevation="0">
-        <div class="panel-heading">
-          <div>
-            <p class="eyebrow">LOG ACTIVITY</p>
-            <h2>Add an exercise</h2>
+            <div class="live-stat-pill">
+              <span class="timer-label">VOLUME</span>
+              <span class="stat-pill-value">{{ totalWeightMoved.toLocaleString() }} <small>lbs</small></span>
+            </div>
+
+            <div class="live-stat-pill">
+              <span class="timer-label">SETS</span>
+              <span class="stat-pill-value">{{ totalSetsCompleted }}</span>
+            </div>
           </div>
         </div>
 
-        <v-select
-          v-model="activityType"
-          :items="activityTypes"
-          label="Activity type"
-          variant="outlined"
-        />
+        <v-alert v-if="workoutComplete" class="completion-alert" type="success" variant="tonal">
+          Workout saved{{ lastPostedGroups.length ? ` and shared to ${lastPostedGroups.join(', ')}` : '' }}.
+        </v-alert>
+      </v-card>
 
-        <template v-if="activityType === 'Strength'">
-          <v-text-field
-            v-model="exerciseName"
-            label="Exercise"
-            placeholder="e.g. Bench press"
-            variant="outlined"
-          />
+      <v-expand-transition>
+        <div v-if="workoutActive" class="exercise-list">
+          <v-card
+              v-for="(exercise, index) in exercises"
+              :key="exercise.id"
+              class="panel exercise-panel"
+              rounded="xl"
+              elevation="0"
+          >
+            <div class="panel-heading">
+              <div>
+                <h2>{{ exercise.exerciseName ? exercise.exerciseName : 'Add an exercise' }}</h2>
+              </div>
 
-          <div class="input-row">
-            <v-text-field
-              v-model.number="weight"
-              label="Weight (lbs)"
-              type="number"
-              min="0"
+              <v-btn
+                  v-if="exercises.length > 1 || exercise.loggedSets.length > 0"
+                  variant="text"
+                  density="comfortable"
+                  color="error"
+                  size="small"
+                  prepend-icon="mdi-trash-can-outline"
+                  aria-label="Remove exercise"
+                  @click="removeExercise(index)"
+              >
+                Remove
+              </v-btn>
+            </div>
+
+            <!-- Previous Session Reference Banner -->
+            <div
+                v-if="exercise.activityType === 'Strength' && getPreviousForExercise(exercise)"
+                class="previous-performance-bar"
+            >
+              <div class="prev-info">
+                <v-icon icon="mdi-history" size="16" color="#00cfff" class="mr-1" />
+                <span class="prev-label">LAST TIME ({{ formatShortDate(getPreviousForExercise(exercise)!.lastPerformedAt) }}):</span>
+                <span class="prev-sets">
+                  {{ formatLastSets(getPreviousForExercise(exercise)!) }}
+                </span>
+              </div>
+
+              <v-btn
+                  size="x-small"
+                  variant="tonal"
+                  color="primary"
+                  class="prev-fill-btn"
+                  @click="applyPreviousTopSet(exercise)"
+              >
+                Fill {{ getPreviousForExercise(exercise)!.bestWeight }}×{{ getPreviousForExercise(exercise)!.bestReps }}
+              </v-btn>
+            </div>
+
+            <!-- Logged Sets List -->
+            <div v-if="exercise.loggedSets.length" class="logged-sets-section">
+              <div class="sets-header">
+                <span class="sets-title">COMPLETED SETS</span>
+                <span class="sets-count">{{ exercise.loggedSets.length }} {{ exercise.loggedSets.length === 1 ? 'set' : 'sets' }}</span>
+              </div>
+
+              <div class="set-list">
+                <div
+                    v-for="(set, setIdx) in exercise.loggedSets"
+                    :key="set.number"
+                    class="set-row"
+                    :class="{ 'is-editing': set.isEditing }"
+                >
+                  <template v-if="set.isEditing">
+                    <strong class="set-num">Set {{ set.number }}</strong>
+                    <div class="set-edit-inputs">
+                      <v-text-field
+                          v-model.number="set.editWeight"
+                          label="Lbs"
+                          type="number"
+                          min="0"
+                          density="compact"
+                          variant="outlined"
+                          hide-details
+                      />
+                      <v-text-field
+                          v-model.number="set.editReps"
+                          label="Reps"
+                          type="number"
+                          min="1"
+                          density="compact"
+                          variant="outlined"
+                          hide-details
+                      />
+                    </div>
+                    <div class="set-actions">
+                      <v-btn
+                          icon="mdi-check"
+                          density="compact"
+                          variant="tonal"
+                          color="success"
+                          size="small"
+                          aria-label="Save set"
+                          @click="saveEditSet(set)"
+                      />
+                      <v-btn
+                          icon="mdi-close"
+                          density="compact"
+                          variant="text"
+                          size="small"
+                          aria-label="Cancel editing set"
+                          @click="cancelEditSet(set)"
+                      />
+                    </div>
+                  </template>
+
+                  <template v-else>
+                    <strong class="set-num">Set {{ set.number }}</strong>
+                    <div class="set-values">
+                      <span class="set-val">{{ set.weight }} lbs</span>
+                      <span class="set-val">{{ set.reps }} reps</span>
+                    </div>
+                    <div class="set-actions">
+                      <v-btn
+                          icon="mdi-pencil-outline"
+                          density="compact"
+                          variant="text"
+                          size="small"
+                          color="primary"
+                          aria-label="Edit set"
+                          @click="startEditSet(set)"
+                      />
+                      <v-btn
+                          icon="mdi-trash-can-outline"
+                          density="compact"
+                          variant="text"
+                          size="small"
+                          color="error"
+                          aria-label="Delete set"
+                          @click="deleteSet(exercise, setIdx)"
+                      />
+                    </div>
+                  </template>
+                </div>
+              </div>
+            </div>
+
+            <!-- Compact Data Entry Form -->
+            <div class="entry-form-container">
+              <div v-if="!exercise.loggedSets.length" class="form-row-top">
+                <v-select
+                    v-model="exercise.activityType"
+                    :items="activityTypes"
+                    label="Activity type"
+                    variant="outlined"
+                    density="compact"
+                    hide-details
+                    class="activity-select"
+                />
+
+                <v-autocomplete
+                    v-if="exercise.activityType === 'Strength'"
+                    v-model="exercise.exerciseName"
+                    :items="availableLifts"
+                    item-title="liftName"
+                    item-value="liftName"
+                    label="Exercise name"
+                    placeholder="e.g. Bench press"
+                    variant="outlined"
+                    density="compact"
+                    hide-details
+                    :loading="isLoadingLifts"
+                    class="exercise-input"
+                    :custom-filter="filterLifts"
+                    auto-select-first
+                >
+                  <template #item="{ props, item }">
+                    <v-list-item
+                        v-bind="props"
+                        :title="item?.liftName ?? item.liftName"
+                        :subtitle="item?.muscleGroup ?? item.muscleGroup"
+                    />
+                  </template>
+                </v-autocomplete>
+              </div>
+
+              <template v-if="exercise.activityType === 'Strength'">
+                <div class="form-row-bottom">
+                  <v-text-field
+                      v-model.number="exercise.weight"
+                      label="Weight (lbs)"
+                      type="number"
+                      min="0"
+                      variant="outlined"
+                      density="compact"
+                      hide-details
+                      class="metrics-input"
+                  />
+
+                  <v-text-field
+                      v-model.number="exercise.reps"
+                      label="Reps"
+                      type="number"
+                      min="1"
+                      variant="outlined"
+                      density="compact"
+                      hide-details
+                      class="metrics-input"
+                  />
+
+                  <v-btn
+                      color="primary"
+                      variant="tonal"
+                      class="add-set-btn"
+                      height="40"
+                      @click="addSet(exercise)"
+                  >
+                    <v-icon icon="mdi-plus" start />
+                    Add set
+                  </v-btn>
+                </div>
+
+                <v-alert
+                    v-if="exercise.formError"
+                    type="error"
+                    variant="tonal"
+                    density="compact"
+                    class="mt-2 mb-0"
+                >
+                  {{ exercise.formError }}
+                </v-alert>
+              </template>
+
+              <template v-else>
+                <div class="form-row-bottom">
+                  <v-text-field
+                      v-model.number="exercise.distance"
+                      label="Distance (miles)"
+                      type="number"
+                      min="0"
+                      step="0.1"
+                      variant="outlined"
+                      density="compact"
+                      hide-details
+                      class="metrics-input"
+                  />
+
+                  <v-text-field
+                      v-model.number="exercise.duration"
+                      label="Time (minutes)"
+                      type="number"
+                      min="0"
+                      variant="outlined"
+                      density="compact"
+                      hide-details
+                      class="metrics-input"
+                  />
+                </div>
+
+                <p class="muted mt-2 mb-0">Enter the distance and duration for your cardio session.</p>
+              </template>
+            </div>
+          </v-card>
+
+          <v-btn
+              class="add-exercise-btn"
+              color="primary"
               variant="outlined"
-            />
-
-            <v-text-field
-              v-model.number="reps"
-              label="Reps"
-              type="number"
-              min="1"
-              variant="outlined"
-            />
-          </div>
-
-          <v-alert v-if="formError" type="error" variant="tonal" density="compact">
-            {{ formError }}
-          </v-alert>
-
-          <v-btn color="primary" variant="tonal" @click="addSet">
-            <v-icon icon="mdi-plus" start />
-            Add set
+              size="large"
+              block
+              prepend-icon="mdi-plus"
+              @click="addExercise"
+          >
+            Add exercise
           </v-btn>
 
-          <div v-if="loggedSets.length" class="set-list">
-            <div v-for="set in loggedSets" :key="set.number" class="set-row">
-              <strong>Set {{ set.number }}</strong>
-              <span>{{ set.weight }} lbs</span>
-              <span>{{ set.reps }} reps</span>
-            </div>
+          <!-- Bottom Workout Completion Controls -->
+          <div class="bottom-workout-actions">
+            <v-btn
+                class="finish-workout-btn"
+                color="primary"
+                variant="flat"
+                size="x-large"
+                block
+                :disabled="totalSetsCompleted === 0"
+                @click="openSummarySheet"
+            >
+              <v-icon icon="mdi-check-circle-outline" start size="22" />
+              Finish Workout
+            </v-btn>
+
+            <v-btn
+                class="cancel-workout-btn"
+                color="error"
+                variant="text"
+                size="default"
+                block
+                prepend-icon="mdi-close-circle-outline"
+                @click="showCancelDialog = true"
+            >
+              Cancel Workout
+            </v-btn>
           </div>
-        </template>
-
-        <template v-else>
-          <div class="input-row">
-            <v-text-field
-              v-model.number="distance"
-              label="Distance (miles)"
-              type="number"
-              min="0"
-              step="0.1"
-              variant="outlined"
-            />
-
-            <v-text-field
-              v-model.number="duration"
-              label="Time (minutes)"
-              type="number"
-              min="0"
-              variant="outlined"
-            />
-          </div>
-
-          <p class="muted">Enter the distance and duration for your cardio session.</p>
-        </template>
-      </v-card>
+        </div>
+      </v-expand-transition>
     </section>
+
+    <!-- Cancel Workout Confirmation Dialog -->
+    <v-dialog v-model="showCancelDialog" max-width="400">
+      <v-card class="cancel-dialog" rounded="xl">
+        <v-card-title class="pt-5 px-6">
+          Cancel Workout
+        </v-card-title>
+        <v-card-text class="px-6 muted">
+          Are you sure you want to cancel this workout? Your logged sets will not be saved.
+        </v-card-text>
+        <v-card-actions class="pa-5 pt-2 justify-end">
+          <v-btn variant="text" color="grey-lighten-1" @click="showCancelDialog = false">
+            Keep Workout
+          </v-btn>
+          <v-btn color="error" variant="flat" @click="confirmCancelWorkout">
+            Cancel Workout
+          </v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
+
+    <!-- Slide-Up Workout Summary Bottom Sheet -->
+    <v-bottom-sheet v-model="showSummarySheet" max-width="640">
+      <v-card class="summary-sheet" rounded="t-xl">
+        <div class="sheet-drag-handle" />
+
+        <div class="sheet-header">
+          <div>
+            <p class="eyebrow">SESSION RECAP</p>
+            <h2>Workout Complete!</h2>
+          </div>
+          <v-btn
+              icon="mdi-close"
+              variant="text"
+              density="comfortable"
+              color="grey-lighten-1"
+              aria-label="Close summary"
+              @click="showSummarySheet = false"
+          />
+        </div>
+
+        <!-- Workout Statistics Grid -->
+        <div class="stats-grid">
+          <div class="stat-box">
+            <v-icon icon="mdi-clock-outline" color="#00cfff" size="22" class="mb-1" />
+            <span class="stat-value">{{ formattedDuration }}</span>
+            <span class="stat-label">TIME SPENT</span>
+          </div>
+
+          <div class="stat-box">
+            <v-icon icon="mdi-weight-lifter" color="#00cfff" size="22" class="mb-1" />
+            <span class="stat-value">{{ totalWeightMoved.toLocaleString() }} <small>lbs</small></span>
+            <span class="stat-label">WEIGHT MOVED</span>
+          </div>
+
+          <div class="stat-box">
+            <v-icon icon="mdi-repeat" color="#00cfff" size="22" class="mb-1" />
+            <span class="stat-value">{{ totalSetsCompleted }}</span>
+            <span class="stat-label">TOTAL SETS</span>
+          </div>
+        </div>
+
+        <!-- Group Selection Chips -->
+        <div class="group-share-section">
+          <div class="group-share-header">
+            <label class="group-label">
+              <v-icon icon="mdi-account-group-outline" size="18" color="#00cfff" class="mr-1" />
+              SHARE TO GROUP(S)
+            </label>
+
+            <v-checkbox
+                v-if="userGroups.length > 1"
+                :model-value="allGroupsSelected"
+                :indeterminate="someGroupsSelected"
+                label="All groups"
+                color="primary"
+                density="compact"
+                hide-details
+                class="all-groups-checkbox"
+                @update:model-value="toggleAllGroups"
+            />
+          </div>
+
+          <p class="muted text-caption mb-3">
+            Tap any active groups you want to post this workout to.
+          </p>
+
+          <div v-if="isLoadingGroups" class="muted text-body-2">
+            Loading your groups...
+          </div>
+
+          <div v-else-if="!userGroups.length" class="muted text-body-2">
+            You don't have any active groups right now.
+          </div>
+
+          <v-chip-group
+              v-else
+              v-model="selectedGroupIds"
+              multiple
+              column
+          >
+            <v-chip
+                v-for="group in userGroups"
+                :key="group.id"
+                :value="group.id"
+                filter
+                variant="outlined"
+                color="primary"
+                size="large"
+                class="group-chip"
+            >
+              {{ group.name }}
+              <span v-if="group.type" class="group-member-count">· {{ group.type }}</span>
+            </v-chip>
+          </v-chip-group>
+        </div>
+
+        <v-alert
+            v-if="saveErrorMessage"
+            type="error"
+            variant="tonal"
+            density="compact"
+            class="mb-4"
+        >
+          {{ saveErrorMessage }}
+        </v-alert>
+
+        <!-- Action Buttons -->
+        <div class="sheet-actions">
+          <v-btn
+              variant="text"
+              color="grey-lighten-1"
+              size="large"
+              :disabled="isSavingWorkout"
+              @click="showSummarySheet = false"
+          >
+            Resume Workout
+          </v-btn>
+
+          <v-btn
+              color="primary"
+              size="large"
+              class="save-workout-btn"
+              :loading="isSavingWorkout"
+              @click="confirmFinishWorkout"
+          >
+            <v-icon icon="mdi-check-circle-outline" start />
+            Save Workout
+          </v-btn>
+        </div>
+      </v-card>
+    </v-bottom-sheet>
   </main>
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { useRouter } from 'vue-router'
+import {
+  userApi,
+  workoutApi,
+  type LiftResponse,
+  type SaveWorkoutSetRequest,
+  type PreviousLiftPerformanceResponse,
+} from '@/Services/API'
+import { useGroupStore } from '@/stores/groupStore'
 
 type ActivityType = 'Strength' | 'Cardio'
 
@@ -142,48 +537,538 @@ type LoggedSet = {
   number: number
   weight: number
   reps: number
+  isEditing?: boolean
+  editWeight?: number
+  editReps?: number
 }
 
+interface ExerciseItem {
+  id: number
+  activityType: ActivityType
+  exerciseName: string
+  weight: number | null
+  reps: number | null
+  formError: string
+  loggedSets: LoggedSet[]
+  distance: number | null
+  duration: number | null
+}
+
+interface UserGroup {
+  id: string
+  name: string
+  type: string
+}
+
+const router = useRouter()
+const groupStore = useGroupStore()
+
+const STORAGE_KEY = 'spottr_active_workout'
+
 const activityTypes: ActivityType[] = ['Strength', 'Cardio']
-const activityType = ref<ActivityType>('Strength')
+
+const defaultLifts: LiftResponse[] = [
+  { id: '1', liftName: 'Bench Press', liftType: 'Barbell', muscleGroup: 'Chest' },
+  { id: '2', liftName: 'Incline Dumbbell Press', liftType: 'Dumbbell', muscleGroup: 'Chest' },
+  { id: '3', liftName: 'Squat', liftType: 'Barbell', muscleGroup: 'Legs' },
+  { id: '4', liftName: 'Leg Press', liftType: 'Machine', muscleGroup: 'Legs' },
+  { id: '5', liftName: 'Deadlift', liftType: 'Barbell', muscleGroup: 'Back' },
+  { id: '6', liftName: 'Barbell Row', liftType: 'Barbell', muscleGroup: 'Back' },
+  { id: '7', liftName: 'Overhead Press', liftType: 'Barbell', muscleGroup: 'Shoulders' },
+  { id: '8', liftName: 'Lateral Raise', liftType: 'Dumbbell', muscleGroup: 'Shoulders' },
+  { id: '9', liftName: 'Bicep Curl', liftType: 'Dumbbell', muscleGroup: 'Arms' },
+  { id: '10', liftName: 'Tricep Pushdown', liftType: 'Cable', muscleGroup: 'Arms' },
+]
+
+const availableLifts = ref<LiftResponse[]>([])
+const isLoadingLifts = ref(false)
+
+// Previous lift history keyed by lowercase liftName
+const previousLiftHistory = ref<Record<string, PreviousLiftPerformanceResponse>>({})
+
+// Groups state (active groups only)
+const userGroups = ref<UserGroup[]>([])
+const selectedGroupIds = ref<string[]>([])
+const isLoadingGroups = ref(false)
+const lastPostedGroups = ref<string[]>([])
+
+const allGroupsSelected = computed(() => {
+  return userGroups.value.length > 0 && selectedGroupIds.value.length === userGroups.value.length
+})
+
+const someGroupsSelected = computed(() => {
+  return selectedGroupIds.value.length > 0 && selectedGroupIds.value.length < userGroups.value.length
+})
+
+function toggleAllGroups() {
+  if (allGroupsSelected.value) {
+    selectedGroupIds.value = []
+  } else {
+    selectedGroupIds.value = userGroups.value.map((g) => g.id)
+  }
+}
+
+// Dialogs, summary sheet & timestamp-based timer state
+const showCancelDialog = ref(false)
+const showSummarySheet = ref(false)
+const isSavingWorkout = ref(false)
+const saveErrorMessage = ref('')
+const startedAt = ref<number | null>(null)
+const now = ref<number>(Date.now())
+let timerInterval: ReturnType<typeof setInterval> | null = null
+
+let nextExerciseId = 1
+
+function createExercise(): ExerciseItem {
+  return {
+    id: nextExerciseId++,
+    activityType: 'Strength',
+    exerciseName: '',
+    weight: null,
+    reps: null,
+    formError: '',
+    loggedSets: [],
+    distance: null,
+    duration: null,
+  }
+}
 
 const workoutActive = ref(false)
 const workoutComplete = ref(false)
+const exercises = ref<ExerciseItem[]>([createExercise()])
 
-const exerciseName = ref('')
-const weight = ref<number | null>(null)
-const reps = ref<number | null>(null)
-const formError = ref('')
-const loggedSets = ref<LoggedSet[]>([])
-
-const distance = ref<number | null>(null)
-const duration = ref<number | null>(null)
-
-function toggleWorkout() {
-  workoutActive.value = !workoutActive.value
-  workoutComplete.value = !workoutActive.value
+// Timer helpers (timestamp-based so reloads never lose time)
+function startTimer() {
+  stopTimer()
+  now.value = Date.now()
+  timerInterval = setInterval(() => {
+    now.value = Date.now()
+  }, 1000)
 }
 
-function addSet() {
-  if (!exerciseName.value.trim()) {
-    formError.value = 'Enter an exercise name first.'
+function stopTimer() {
+  if (timerInterval) {
+    clearInterval(timerInterval)
+    timerInterval = null
+  }
+}
+
+const elapsedSeconds = computed(() => {
+  if (!workoutActive.value || !startedAt.value) return 0
+  return Math.max(0, Math.floor((now.value - startedAt.value) / 1000))
+})
+
+const formattedDuration = computed(() => {
+  const hrs = Math.floor(elapsedSeconds.value / 3600)
+  const mins = Math.floor((elapsedSeconds.value % 3600) / 60)
+  const secs = elapsedSeconds.value % 60
+
+  if (hrs > 0) {
+    return `${hrs}h ${mins}m`
+  }
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
+})
+
+// Auto-save active session to localStorage
+watch(
+    [workoutActive, startedAt, exercises],
+    () => {
+      if (workoutActive.value && startedAt.value) {
+        try {
+          localStorage.setItem(
+              STORAGE_KEY,
+              JSON.stringify({
+                startedAt: startedAt.value,
+                exercises: exercises.value,
+              })
+          )
+        } catch (err) {
+          console.warn('Failed to save workout to localStorage:', err)
+        }
+      } else {
+        localStorage.removeItem(STORAGE_KEY)
+      }
+    },
+    { deep: true }
+)
+
+function restoreActiveWorkout() {
+  const saved = localStorage.getItem(STORAGE_KEY)
+  if (!saved) return
+
+  try {
+    const parsed = JSON.parse(saved)
+    if (parsed.startedAt && Array.isArray(parsed.exercises)) {
+      startedAt.value = parsed.startedAt
+      exercises.value = parsed.exercises.length > 0 ? parsed.exercises : [createExercise()]
+      const maxId = exercises.value.reduce((max, ex) => Math.max(max, ex.id), 0)
+      nextExerciseId = maxId + 1
+      workoutActive.value = true
+      startTimer()
+    }
+  } catch (err) {
+    console.warn('Failed to restore workout from localStorage:', err)
+    localStorage.removeItem(STORAGE_KEY)
+  }
+}
+
+function isGroupActive(g: any): boolean {
+  const activeFlag = g.activeStatus ?? g.ActiveStatus
+  if (activeFlag === false) {
+    return false
+  }
+  const endTs = g.endTimestamp ?? g.EndTimestamp
+  if (endTs) {
+    const endMs = new Date(endTs).getTime()
+    if (!isNaN(endMs) && endMs <= Date.now()) {
+      return false
+    }
+  }
+  return true
+}
+
+async function fetchLifts() {
+  isLoadingLifts.value = true
+  try {
+    const data = await workoutApi.getAllLifts()
+    if (Array.isArray(data) && data.length > 0) {
+      availableLifts.value = data.map((l: any) => ({
+        id: l.id ?? l.Id ?? '',
+        liftName: l.liftName ?? l.LiftName ?? '',
+        liftType: l.liftType ?? l.LiftType ?? '',
+        muscleGroup: l.muscleGroup ?? l.MuscleGroup ?? '',
+      }))
+    } else {
+      availableLifts.value = defaultLifts
+    }
+  } catch (err) {
+    console.warn('Failed to fetch lifts from backend, using default list:', err)
+    availableLifts.value = defaultLifts
+  } finally {
+    isLoadingLifts.value = false
+  }
+}
+
+async function fetchPreviousLiftHistory() {
+  const userId = localStorage.getItem('userId')
+  if (!userId) return
+
+  try {
+    const data = await workoutApi.getPreviousLiftPerformance(userId)
+    if (Array.isArray(data)) {
+      const map: Record<string, PreviousLiftPerformanceResponse> = {}
+      for (const item of data) {
+        if (item.liftName) {
+          map[item.liftName.trim().toLowerCase()] = item
+        }
+      }
+      previousLiftHistory.value = map
+    }
+  } catch (err) {
+    console.warn('Failed to fetch previous lift performance:', err)
+  }
+}
+
+function getPreviousForExercise(exercise: ExerciseItem): PreviousLiftPerformanceResponse | null {
+  const key = exercise.exerciseName.trim().toLowerCase()
+  if (!key) return null
+  return previousLiftHistory.value[key] ?? null
+}
+
+function formatShortDate(isoDate: string): string {
+  if (!isoDate) return ''
+  const d = new Date(isoDate)
+  if (isNaN(d.getTime())) return ''
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+}
+
+function formatLastSets(prev: PreviousLiftPerformanceResponse): string {
+  if (!prev.lastSets || prev.lastSets.length === 0) {
+    return `${prev.bestWeight} lbs × ${prev.bestReps} reps`
+  }
+  return prev.lastSets.map((s) => `${s.weight}×${s.reps}`).join(', ')
+}
+
+function applyPreviousTopSet(exercise: ExerciseItem) {
+  const prev = getPreviousForExercise(exercise)
+  if (!prev) return
+  exercise.weight = prev.bestWeight
+  exercise.reps = prev.bestReps
+}
+
+async function fetchUserGroups() {
+  const userId = localStorage.getItem('userId')
+  if (!userId) {
+    userGroups.value = []
     return
   }
 
-  if (!reps.value || reps.value < 1) {
-    formError.value = 'Enter at least one rep.'
+  isLoadingGroups.value = true
+  try {
+    const response = await userApi.getUserGroups(userId)
+    if (Array.isArray(response)) {
+      userGroups.value = response
+          .filter((g: any) => isGroupActive(g))
+          .map((g: any) => ({
+            id: g.groupId ?? g.GroupId,
+            name: g.groupName ?? g.GroupName,
+            type: (g.groupType ?? g.GroupType) || '',
+          }))
+
+      const activeGroupId = groupStore.currentGroup?.groupId
+      if (
+          activeGroupId &&
+          selectedGroupIds.value.length === 0 &&
+          userGroups.value.some((g) => g.id === activeGroupId)
+      ) {
+        selectedGroupIds.value = [activeGroupId]
+      }
+    } else {
+      userGroups.value = []
+    }
+  } catch (err) {
+    console.warn('Failed to fetch user groups:', err)
+    userGroups.value = []
+  } finally {
+    isLoadingGroups.value = false
+  }
+}
+
+function filterLifts(value: any, query: string, item?: any): boolean {
+  if (!query) return true
+  const q = query.toLowerCase()
+  const rawItem = item?.raw ?? item
+  const liftName = rawItem?.liftName ? String(rawItem.liftName).toLowerCase() : ''
+  const muscleGroup = rawItem?.muscleGroup ? String(rawItem.muscleGroup).toLowerCase() : ''
+  const liftType = rawItem?.liftType ? String(rawItem.liftType).toLowerCase() : ''
+  return liftName.includes(q) || muscleGroup.includes(q) || liftType.includes(q)
+}
+
+onMounted(() => {
+  restoreActiveWorkout()
+  fetchLifts()
+  fetchPreviousLiftHistory()
+  fetchUserGroups()
+})
+
+onUnmounted(() => {
+  stopTimer()
+})
+
+// Workout statistics computed properties
+const totalWeightMoved = computed(() => {
+  return exercises.value.reduce((total, exercise) => {
+    if (exercise.activityType !== 'Strength') return total
+    const exerciseVolume = exercise.loggedSets.reduce((setSum, set) => {
+      return setSum + set.weight * set.reps
+    }, 0)
+    return total + exerciseVolume
+  }, 0)
+})
+
+const totalSetsCompleted = computed(() => {
+  return exercises.value.reduce((total, exercise) => {
+    if (exercise.activityType !== 'Strength') return total
+    return total + exercise.loggedSets.length
+  }, 0)
+})
+
+function startWorkout() {
+  workoutActive.value = true
+  workoutComplete.value = false
+  saveErrorMessage.value = ''
+  startedAt.value = Date.now()
+  if (exercises.value.length === 0) {
+    exercises.value.push(createExercise())
+  }
+  startTimer()
+}
+
+function openSummarySheet() {
+  saveErrorMessage.value = ''
+  showSummarySheet.value = true
+}
+
+function confirmCancelWorkout() {
+  stopTimer()
+  showCancelDialog.value = false
+  workoutActive.value = false
+  workoutComplete.value = false
+  saveErrorMessage.value = ''
+  startedAt.value = null
+  selectedGroupIds.value = []
+  exercises.value = [createExercise()]
+  localStorage.removeItem(STORAGE_KEY)
+}
+
+async function confirmFinishWorkout() {
+  const userId = localStorage.getItem('userId')
+  if (!userId) {
+    saveErrorMessage.value = 'You must be signed in to save a workout.'
     return
   }
 
-  loggedSets.value.push({
-    number: loggedSets.value.length + 1,
-    weight: weight.value ?? 0,
-    reps: reps.value,
+  const setsPayload: SaveWorkoutSetRequest[] = []
+  for (const exercise of exercises.value) {
+    if (exercise.activityType !== 'Strength' || exercise.loggedSets.length === 0) {
+      continue
+    }
+
+    const matchedLift = availableLifts.value.find(
+        (l) => l.liftName.toLowerCase() === exercise.exerciseName.trim().toLowerCase()
+    )
+
+    if (!matchedLift || !matchedLift.id) {
+      saveErrorMessage.value = `Could not find "${exercise.exerciseName}" in the lifts catalog. Please select a valid lift.`
+      return
+    }
+
+    for (const set of exercise.loggedSets) {
+      setsPayload.push({
+        liftId: matchedLift.id,
+        setNumber: set.number,
+        weight: set.weight,
+        reps: set.reps,
+      })
+    }
+  }
+
+  if (setsPayload.length === 0) {
+    saveErrorMessage.value = 'Log at least one strength set before saving your workout.'
+    return
+  }
+
+  isSavingWorkout.value = true
+  saveErrorMessage.value = ''
+
+  try {
+    const endTimeMs = Date.now()
+    const startTimeMs = startedAt.value ?? endTimeMs
+
+    const validActiveGroupIds = selectedGroupIds.value.filter((id) =>
+        userGroups.value.some((g) => g.id === id)
+    )
+
+    const response = await workoutApi.saveWorkout({
+      userId,
+      startTime: new Date(startTimeMs).toISOString(),
+      endTime: new Date(endTimeMs).toISOString(),
+      durationSeconds: elapsedSeconds.value,
+      totalVolume: totalWeightMoved.value,
+      sets: setsPayload,
+      groupIds: validActiveGroupIds,
+    })
+
+    if (response.groupPoints && response.groupPoints.length > 0) {
+      lastPostedGroups.value = response.groupPoints.map(
+          (gp) => `${gp.groupName} (+${gp.pointsEarned.toLocaleString()} pts)`
+      )
+    } else {
+      lastPostedGroups.value = userGroups.value
+          .filter((g) => validActiveGroupIds.includes(g.id))
+          .map((g) => g.name)
+    }
+
+    const toastMessage =
+        lastPostedGroups.value.length > 0
+            ? `Workout saved! Shared to ${lastPostedGroups.value.join(', ')}`
+            : 'Workout saved!'
+
+    stopTimer()
+    showSummarySheet.value = false
+    workoutActive.value = false
+    workoutComplete.value = true
+    startedAt.value = null
+    exercises.value = [createExercise()]
+    localStorage.removeItem(STORAGE_KEY)
+
+    if (validActiveGroupIds.length === 1) {
+      const targetGroupId = validActiveGroupIds[0]
+      const targetGroup = userGroups.value.find((g) => g.id === targetGroupId)
+      await router.push({
+        path: '/groupworkout',
+        query: {
+          groupId: targetGroupId,
+          groupName: targetGroup?.name ?? '',
+          savedToast: toastMessage,
+        },
+      })
+    } else {
+      await router.push({
+        path: '/home',
+        query: {
+          savedToast: toastMessage,
+        },
+      })
+    }
+  } catch (err: any) {
+    console.error('Failed to save workout:', err)
+    saveErrorMessage.value = err.message || 'Failed to save workout. Please try again.'
+  } finally {
+    isSavingWorkout.value = false
+  }
+}
+
+function addExercise() {
+  exercises.value.push(createExercise())
+}
+
+function removeExercise(index: number) {
+  exercises.value.splice(index, 1)
+  if (exercises.value.length === 0) {
+    exercises.value.push(createExercise())
+  }
+}
+
+function addSet(exercise: ExerciseItem) {
+  if (!exercise.exerciseName.trim()) {
+    exercise.formError = 'Enter an exercise name first.'
+    return
+  }
+
+  if (!exercise.reps || exercise.reps < 1) {
+    exercise.formError = 'Enter at least one rep.'
+    return
+  }
+
+  exercise.loggedSets.push({
+    number: exercise.loggedSets.length + 1,
+    weight: exercise.weight ?? 0,
+    reps: exercise.reps,
+    isEditing: false,
+    editWeight: exercise.weight ?? 0,
+    editReps: exercise.reps,
   })
 
-  formError.value = ''
-  weight.value = null
-  reps.value = null
+  exercise.formError = ''
+  exercise.weight = null
+  exercise.reps = null
+}
+
+function startEditSet(set: LoggedSet) {
+  set.editWeight = set.weight
+  set.editReps = set.reps
+  set.isEditing = true
+}
+
+function saveEditSet(set: LoggedSet) {
+  if (set.editReps === undefined || set.editReps === null || set.editReps < 1) {
+    return
+  }
+  set.weight = set.editWeight ?? 0
+  set.reps = set.editReps
+  set.isEditing = false
+}
+
+function cancelEditSet(set: LoggedSet) {
+  set.isEditing = false
+}
+
+function deleteSet(exercise: ExerciseItem, setIdx: number) {
+  exercise.loggedSets.splice(setIdx, 1)
+  exercise.loggedSets.forEach((s, idx) => {
+    s.number = idx + 1
+  })
 }
 </script>
 
@@ -204,7 +1089,8 @@ function addSet() {
 }
 
 .page-header h1,
-.panel h2 {
+.panel h2,
+.summary-sheet h2 {
   margin: 0;
 }
 
@@ -263,44 +1149,431 @@ function addSet() {
   line-height: 1.6;
 }
 
+/* Previous Session Performance Banner */
+.previous-performance-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 14px;
+  margin-bottom: 18px;
+  border-radius: 12px;
+  background: rgba(0, 207, 255, 0.06);
+  border: 1px solid rgba(0, 207, 255, 0.22);
+}
+
+.prev-info {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 0.85rem;
+}
+
+.prev-label {
+  color: #00cfff;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.prev-sets {
+  color: #f7fbff;
+  font-weight: 600;
+}
+
+.prev-fill-btn {
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.session-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.live-metrics-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  width: 100%;
+}
+
+.live-timer {
+  display: inline-flex;
+  align-items: center;
+  min-width: 190px;
+  height: 48px;
+  padding: 0 20px;
+  border-radius: 14px;
+  background: rgba(0, 207, 255, 0.08);
+  border: 1px solid rgba(0, 207, 255, 0.25);
+  color: #00cfff;
+  font-variant-numeric: tabular-nums;
+}
+
+.live-stat-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 48px;
+  padding: 0 18px;
+  border-radius: 14px;
+  background: rgba(4, 16, 32, 0.65);
+  border: 1px solid rgba(126, 170, 205, 0.18);
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-pill-value {
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: #f7fbff;
+}
+
+.stat-pill-value small {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #8aabc6;
+}
+
+.timer-label {
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: #8aabc6;
+  margin-right: 12px;
+}
+
+.timer-value {
+  font-size: 1.2rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  margin-left: auto;
+}
+
 .completion-alert {
   margin-top: 18px;
 }
 
-.input-row {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
+/* Cancel Dialog */
+.cancel-dialog {
+  background: #08172a !important;
+  color: #f7fbff !important;
+  border: 1px solid rgba(126, 170, 205, 0.25);
+}
+
+/* Logged Sets Section */
+.logged-sets-section {
+  margin-bottom: 22px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid rgba(126, 170, 205, 0.16);
+}
+
+.sets-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.sets-title {
+  color: #00cfff;
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+
+.sets-count {
+  color: #8aabc6;
+  font-size: 0.8rem;
+  font-weight: 600;
 }
 
 .set-list {
   display: grid;
   gap: 8px;
-  margin-top: 18px;
 }
 
 .set-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
-  gap: 12px;
-  padding: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 10px 16px;
+  background: rgba(4, 16, 32, 0.6);
   border: 1px solid rgba(126, 170, 205, 0.16);
   border-radius: 12px;
   color: #8aabc6;
+  transition: all 0.2s ease;
 }
 
-.set-row strong {
+.set-row.is-editing {
+  border-color: rgba(0, 207, 255, 0.45);
+  background: rgba(0, 207, 255, 0.05);
+}
+
+.set-num {
+  color: #f7fbff;
+  min-width: 48px;
+  font-size: 0.95rem;
+}
+
+.set-values {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  flex: 1;
+}
+
+.set-val {
+  color: #f7fbff;
+  font-weight: 500;
+}
+
+.set-edit-inputs {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  max-width: 240px;
+}
+
+.set-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Compact Entry Form */
+.entry-form-container {
+  display: grid;
+  gap: 12px;
+}
+
+.form-row-top {
+  display: grid;
+  grid-template-columns: 160px 1fr;
+  gap: 12px;
+}
+
+.form-row-bottom {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 12px;
+  align-items: center;
+}
+
+.add-set-btn {
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  padding: 0 18px;
+  white-space: nowrap;
+}
+
+.exercise-list {
+  display: grid;
+  gap: 20px;
+}
+
+.add-exercise-btn {
+  border: 1px dashed rgba(0, 207, 255, 0.4);
+  color: #00cfff;
+  background: rgba(8, 23, 42, 0.6);
+  letter-spacing: 0.05em;
+  font-weight: 600;
+  min-height: 48px;
+  border-radius: 16px;
+}
+
+.add-exercise-btn:hover {
+  background: rgba(0, 207, 255, 0.08);
+  border-color: #00cfff;
+}
+
+.bottom-workout-actions {
+  display: grid;
+  gap: 10px;
+  margin-top: 8px;
+  padding-top: 20px;
+  border-top: 1px solid rgba(126, 170, 205, 0.16);
+}
+
+.finish-workout-btn {
+  min-height: 56px;
+  border-radius: 16px;
+  font-size: 1.05rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  box-shadow: 0 8px 24px rgba(0, 207, 255, 0.22);
+}
+
+.cancel-workout-btn {
+  opacity: 0.78;
+  letter-spacing: 0.04em;
+  font-weight: 600;
+  min-height: 42px;
+  border-radius: 14px;
+}
+
+.cancel-workout-btn:hover {
+  opacity: 1;
+  background: rgba(255, 82, 82, 0.08);
+}
+
+/* Bottom Sheet Summary Styles */
+.summary-sheet {
+  padding: 14px clamp(20px, 4vw, 32px) 28px;
+  background: #08172a !important;
+  color: #f7fbff !important;
+  border-top: 1px solid rgba(0, 207, 255, 0.3);
+}
+
+.sheet-drag-handle {
+  width: 40px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(138, 171, 198, 0.35);
+  margin: 0 auto 16px;
+}
+
+.sheet-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 20px;
+}
+
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+.stat-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 16px 10px;
+  border-radius: 16px;
+  background: #041020;
+  border: 1px solid rgba(126, 170, 205, 0.18);
+}
+
+.stat-value {
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: #f7fbff;
+  line-height: 1.2;
+}
+
+.stat-value small {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #8aabc6;
+}
+
+.stat-label {
+  margin-top: 4px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: #8aabc6;
+}
+
+.group-share-section {
+  padding: 16px;
+  border-radius: 16px;
+  background: rgba(4, 16, 32, 0.65);
+  border: 1px solid rgba(126, 170, 205, 0.16);
+  margin-bottom: 24px;
+}
+
+.group-share-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+
+.group-label {
+  display: flex;
+  align-items: center;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
   color: #f7fbff;
 }
 
-@media (max-width: 520px) {
-  .input-row {
+.all-groups-checkbox {
+  flex: none;
+}
+
+.all-groups-checkbox :deep(.v-label) {
+  color: #f7fbff;
+  font-size: 0.85rem;
+  font-weight: 600;
+  opacity: 1;
+}
+
+.group-chip {
+  border-color: rgba(126, 170, 205, 0.28);
+  font-weight: 600;
+}
+
+.group-member-count {
+  margin-left: 6px;
+  font-size: 0.78rem;
+  opacity: 0.7;
+}
+
+.sheet-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.save-workout-btn {
+  font-weight: 700;
+  padding: 0 24px;
+}
+
+@media (max-width: 640px) {
+  .form-row-top {
     grid-template-columns: 1fr;
-    gap: 0;
   }
 
-  .set-row {
-    font-size: 0.9rem;
+  .form-row-bottom {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .form-row-bottom .add-set-btn {
+    grid-column: span 2;
+  }
+
+  .set-values {
+    gap: 14px;
+  }
+
+  .set-edit-inputs {
+    max-width: none;
+  }
+
+  .stats-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .stat-box {
+    flex-direction: row;
+    justify-content: space-between;
+    padding: 14px 18px;
   }
 }
 </style>

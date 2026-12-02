@@ -1,49 +1,37 @@
 <template>
   <div class="dashboard-page">
     <header class="dashboard-header">
-      <div class="brand-block">
-        <v-btn class="avatar-home-button" variant="text" to="/profile" aria-label="Go to profile">
-          <v-avatar class="user-avatar" size="72">
-            {{ userInitial }}
-          </v-avatar>
-        </v-btn>
+      <div class="header-inner">
+        <div class="brand-block">
+          <router-link class="profile-link" to="/profile" aria-label="Go to your profile">
+            <v-avatar class="user-avatar" size="58">{{ userInitial }}</v-avatar>
+          </router-link>
 
-        <h1>My<br />Dashboard</h1>
+          <div class="brand-text">
+            <span class="brand-eyebrow">SPOTTR</span>
+            <h1>
+              {{ currentUsername ? `Welcome back, ${currentUsername}` : 'Spottr' }}
+            </h1>
+          </div>
+        </div>
+
+        <nav class="top-nav" aria-label="Dashboard navigation">
+          <v-btn variant="text" to="/groups">Groups</v-btn>
+          <v-btn variant="text" to="/goals">Goals</v-btn>
+          <v-btn variant="text" to="/friends">Friends</v-btn>
+        </nav>
+
+        <v-btn
+            class="header-workout-btn"
+            color="primary"
+            variant="flat"
+            rounded="pill"
+            prepend-icon="mdi-plus"
+            @click="router.push('/workout')"
+        >
+          Log Workout
+        </v-btn>
       </div>
-
-      <nav class="top-nav" aria-label="Dashboard navigation">
-        <v-btn class="top-link" variant="text" to="/groups">
-          Groups
-        </v-btn>
-
-        <v-btn class="top-link" variant="text" to="/goals">
-          Goals
-        </v-btn>
-
-        <v-btn class="top-link" variant="text" to="/friends">
-          Friends
-        </v-btn>
-
-        <v-btn
-          class="header-icon"
-          icon
-          variant="text"
-          aria-label="Notifications"
-          @click="notificationsOpen = true"
-        >
-          <v-icon icon="mdi-bell-outline" />
-        </v-btn>
-
-        <v-btn
-          class="header-icon"
-          icon
-          variant="text"
-          aria-label="Search"
-          @click="searchOpen = true"
-        >
-          <v-icon icon="mdi-magnify" />
-        </v-btn>
-      </nav>
     </header>
 
     <main class="dashboard-content">
@@ -53,32 +41,44 @@
 
           <div class="groups-header-actions">
             <v-btn
-              class="group-header-btn"
-              variant="outlined"
-              color="primary"
-              size="small"
-              prepend-icon="mdi-account-plus-outline"
-              @click="joinGroupOpen = true"
+                class="group-header-btn"
+                variant="outlined"
+                color="primary"
+                size="small"
+                prepend-icon="mdi-account-plus-outline"
+                @click="joinGroupOpen = true"
             >
               Join Group
             </v-btn>
 
             <v-btn
-              class="group-header-btn"
-              variant="flat"
-              color="primary"
-              size="small"
-              prepend-icon="mdi-plus"
-              @click="createGroupOpen = true"
+                class="group-header-btn"
+                variant="flat"
+                color="primary"
+                size="small"
+                prepend-icon="mdi-plus"
+                @click="createGroupOpen = true"
             >
               Create Group
             </v-btn>
 
             <v-btn
-              class="see-all"
-              variant="text"
-              append-icon="mdi-chevron-right"
-              @click="seeAllGroupsOpen = true"
+                class="group-header-btn past-groups-btn"
+                variant="tonal"
+                color="secondary"
+                size="small"
+                prepend-icon="mdi-history"
+                @click="pastGroupsOpen = true"
+            >
+              Past Groups
+              <span v-if="pastGroups.length > 0" class="ml-1">({{ pastGroups.length }})</span>
+            </v-btn>
+
+            <v-btn
+                class="see-all"
+                variant="text"
+                append-icon="mdi-chevron-right"
+                @click="seeAllGroupsOpen = true"
             >
               See all
             </v-btn>
@@ -92,14 +92,14 @@
 
         <div v-else-if="groupsError" class="groups-status-container">
           <p>{{ groupsError }}</p>
-          <v-btn size="small" variant="outlined" color="primary" @click="fetchUserGroups">
-            Retry
-          </v-btn>
+          <v-btn size="small" variant="outlined" color="primary" @click="fetchUserGroups">Retry</v-btn>
         </div>
 
-        <div v-else-if="groups.length === 0" class="groups-status-container">
+        <div v-else-if="activeGroups.length === 0" class="groups-status-container">
           <v-icon icon="mdi-account-group-outline" size="36" color="primary" />
-          <p>You haven't joined any groups yet.</p>
+          <p>
+            {{ pastGroups.length > 0 ? 'You have no active groups right now.' : "You haven't joined any groups yet." }}
+          </p>
           <div class="d-flex gap-2 flex-wrap justify-center">
             <v-btn color="primary" variant="outlined" size="small" @click="joinGroupOpen = true">
               Join with Code
@@ -107,17 +107,27 @@
             <v-btn color="primary" variant="flat" size="small" @click="createGroupOpen = true">
               Create a Group
             </v-btn>
+            <v-btn
+                v-if="pastGroups.length > 0"
+                color="secondary"
+                variant="tonal"
+                size="small"
+                prepend-icon="mdi-history"
+                @click="pastGroupsOpen = true"
+            >
+              View Past Groups ({{ pastGroups.length }})
+            </v-btn>
           </div>
         </div>
 
         <div v-else class="group-scroll">
           <v-card
-            v-for="group in groups"
-            :key="group.id || group.name"
-            class="group-card clickable-group-card"
-            rounded="xl"
-            elevation="0"
-            @click="navigateToGroup(group)"
+              v-for="group in activeGroups"
+              :key="group.id || group.name"
+              class="group-card clickable-group-card"
+              rounded="xl"
+              elevation="0"
+              @click="navigateToGroup(group)"
           >
             <h3>{{ group.name }}</h3>
             <p class="group-type">{{ formatGroupType(group.type) }}</p>
@@ -133,10 +143,10 @@
             </div>
 
             <v-progress-linear
-              :model-value="group.total > 0 ? (group.done / group.total) * 100 : 0"
-              color="primary"
-              height="9"
-              rounded
+                :model-value="group.total > 0 ? (group.done / group.total) * 100 : 0"
+                color="primary"
+                height="9"
+                rounded
             />
           </v-card>
         </div>
@@ -144,39 +154,75 @@
 
       <section id="goal-progress" class="stats-grid" aria-label="Weekly stats">
         <v-card
-          v-for="stat in weeklyStats"
-          :key="stat.label"
-          class="stat-card"
-          rounded="xl"
-          elevation="0"
+            v-for="stat in weeklyStats"
+            :key="stat.label"
+            class="stat-card"
+            rounded="xl"
+            elevation="0"
         >
           <v-icon :icon="stat.icon" class="stat-icon" size="28" />
           <span class="stat-label">{{ stat.label }}</span>
-          <strong class="stat-value">{{ stat.value }}</strong>
+          <strong class="stat-value">
+            <v-progress-circular
+                v-if="isLoadingStats"
+                indeterminate
+                color="primary"
+                size="22"
+                width="3"
+            />
+            <template v-else>{{ stat.value }}</template>
+          </strong>
         </v-card>
 
         <v-card class="stat-card consistency-card" rounded="xl" elevation="0">
           <v-progress-circular
-            :model-value="80"
-            color="primary"
-            :size="82"
-            :width="8"
+              :model-value="isLoadingStats ? 0 : consistencyPercent"
+              :indeterminate="isLoadingStats"
+              color="primary"
+              :size="82"
+              :width="8"
           />
           <span class="stat-label">Consistency</span>
-          <strong class="stat-value">4/5 days</strong>
+          <strong class="stat-value">{{ activeDaysCount }}/7 days</strong>
         </v-card>
       </section>
 
       <section class="trophy-section">
         <div class="section-heading">
-          <h2>Trophy Case <v-icon icon="mdi-lightning-bolt" color="primary" /></h2>
+          <h2>
+            Trophy Case
+            <v-icon icon="mdi-lightning-bolt" color="primary" />
+            <v-chip
+                v-if="earnedTrophies.length > 0"
+                size="x-small"
+                color="amber"
+                variant="tonal"
+                class="ml-2 font-weight-bold"
+            >
+              {{ earnedTrophies.length }} {{ earnedTrophies.length === 1 ? 'Win' : 'Wins' }}
+            </v-chip>
+          </h2>
         </div>
 
         <div class="trophy-row">
-          <div v-for="trophy in trophies" :key="trophy.name" class="trophy-item">
-            <div class="trophy-icon">{{ trophy.emoji }}</div>
-            <strong>{{ trophy.name }}</strong>
-          </div>
+          <template v-if="earnedTrophies.length > 0">
+            <div
+                v-for="trophy in earnedTrophies"
+                :key="trophy.id"
+                class="trophy-item clickable-trophy"
+                @click="openTrophyDetails(trophy)"
+            >
+              <div class="trophy-icon earned-champion">
+                <v-icon :icon="trophy.badgeIconUrl || 'mdi-trophy'" color="amber-accent-2" size="38" />
+              </div>
+              <strong>{{ trophy.trophyName }}</strong>
+              <span class="trophy-group-sub">{{ trophy.groupName }}</span>
+            </div>
+          </template>
+
+          <p v-else class="muted-text mb-0">
+            No trophies yet — win a group challenge to earn your first trophy!
+          </p>
 
           <v-btn class="start-session" rounded="pill" @click="router.push('/workout')">
             <span class="plus-circle">
@@ -194,7 +240,7 @@
         <span>Home</span>
       </v-btn>
 
-      <v-btn class="bottom-link" variant="text" to="/workout">
+      <v-btn class="bottom-link" variant="text" to="/workouts">
         <v-icon icon="mdi-dumbbell" />
         <span>Workouts</span>
       </v-btn>
@@ -210,14 +256,49 @@
       </v-btn>
     </nav>
 
+    <!-- Trophy Details Dialog -->
+    <v-dialog v-model="trophyDetailOpen" max-width="400">
+      <v-card v-if="selectedTrophy" class="dialog-card" rounded="xl">
+        <v-card-title class="dialog-header">
+          <div class="d-flex align-center gap-2">
+            <v-icon :icon="selectedTrophy.badgeIconUrl || 'mdi-trophy'" color="amber-accent-2" class="mr-2" />
+            <span>{{ selectedTrophy.trophyName }}</span>
+          </div>
+          <v-btn icon="mdi-close" variant="text" size="small" @click="trophyDetailOpen = false" />
+        </v-card-title>
+
+        <v-divider class="dialog-divider" />
+
+        <v-card-text class="pa-6 text-center">
+          <div class="trophy-icon earned-champion mx-auto mb-4">
+            <v-icon :icon="selectedTrophy.badgeIconUrl || 'mdi-trophy'" color="amber-accent-2" size="42" />
+          </div>
+          <p class="text-subtitle-1 font-weight-bold mb-1">
+            1st Place — {{ selectedTrophy.groupName }}
+          </p>
+          <p class="muted-text text-body-2 mb-0">
+            Awarded on {{ formatTrophyDate(selectedTrophy.awardedAt) }}
+          </p>
+        </v-card-text>
+
+        <v-divider class="dialog-divider" />
+
+        <v-card-actions class="dialog-actions">
+          <v-spacer />
+          <v-btn variant="text" @click="trophyDetailOpen = false">Close</v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
+
+    <!-- Active Groups "See All" Dialog -->
     <v-dialog v-model="seeAllGroupsOpen" max-width="580" scrollable>
       <v-card class="dialog-card all-groups-dialog" rounded="xl">
         <v-card-title class="dialog-header">
           <div class="d-flex align-center gap-2">
             <v-icon icon="mdi-account-group" color="primary" class="mr-2" />
-            <span>My Groups</span>
+            <span>Active Groups</span>
             <v-chip size="small" color="primary" variant="flat" class="ml-2 font-weight-bold">
-              {{ groups.length }}
+              {{ activeGroups.length }}
             </v-chip>
           </div>
           <v-btn icon="mdi-close" variant="text" size="small" @click="seeAllGroupsOpen = false" />
@@ -231,24 +312,14 @@
             <span>Loading groups...</span>
           </div>
 
-          <div v-else-if="groups.length === 0" class="empty-groups-modal">
+          <div v-else-if="activeGroups.length === 0" class="empty-groups-modal">
             <v-icon icon="mdi-account-group-outline" size="48" color="primary" />
-            <p>You haven't joined any groups yet.</p>
+            <p>You don't have any active groups right now.</p>
             <div class="d-flex gap-2 flex-wrap justify-center mt-2">
-              <v-btn
-                color="primary"
-                variant="outlined"
-                size="small"
-                @click="seeAllGroupsOpen = false; joinGroupOpen = true"
-              >
+              <v-btn color="primary" variant="outlined" size="small" @click="seeAllGroupsOpen = false; joinGroupOpen = true">
                 Join Group
               </v-btn>
-              <v-btn
-                color="primary"
-                variant="flat"
-                size="small"
-                @click="seeAllGroupsOpen = false; createGroupOpen = true"
-              >
+              <v-btn color="primary" variant="flat" size="small" @click="seeAllGroupsOpen = false; createGroupOpen = true">
                 Create Group
               </v-btn>
             </div>
@@ -256,12 +327,12 @@
 
           <div v-else class="modal-groups-list">
             <v-card
-              v-for="group in groups"
-              :key="'modal-' + (group.id || group.name)"
-              class="modal-group-card clickable-group-card"
-              rounded="xl"
-              elevation="0"
-              @click="navigateToGroup(group); seeAllGroupsOpen = false"
+                v-for="group in activeGroups"
+                :key="'modal-' + (group.id || group.name)"
+                class="modal-group-card clickable-group-card"
+                rounded="xl"
+                elevation="0"
+                @click="navigateToGroup(group); seeAllGroupsOpen = false"
             >
               <div class="modal-group-header">
                 <div>
@@ -280,10 +351,10 @@
               </div>
 
               <v-progress-linear
-                :model-value="group.total > 0 ? (group.done / group.total) * 100 : 0"
-                color="primary"
-                height="9"
-                rounded
+                  :model-value="group.total > 0 ? (group.done / group.total) * 100 : 0"
+                  color="primary"
+                  height="9"
+                  rounded
               />
             </v-card>
           </div>
@@ -293,25 +364,95 @@
 
         <v-card-actions class="dialog-actions">
           <v-btn
-            variant="outlined"
-            color="primary"
-            size="small"
-            prepend-icon="mdi-account-plus-outline"
-            @click="seeAllGroupsOpen = false; joinGroupOpen = true"
+              variant="outlined"
+              color="primary"
+              size="small"
+              prepend-icon="mdi-account-plus-outline"
+              @click="seeAllGroupsOpen = false; joinGroupOpen = true"
           >
             Join Group
           </v-btn>
           <v-btn
-            variant="flat"
-            color="primary"
-            size="small"
-            prepend-icon="mdi-plus"
-            @click="seeAllGroupsOpen = false; createGroupOpen = true"
+              variant="flat"
+              color="primary"
+              size="small"
+              prepend-icon="mdi-plus"
+              @click="seeAllGroupsOpen = false; createGroupOpen = true"
           >
             Create Group
           </v-btn>
           <v-spacer />
           <v-btn variant="text" @click="seeAllGroupsOpen = false">Close</v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
+
+    <!-- Past Groups Dialog -->
+    <v-dialog v-model="pastGroupsOpen" max-width="580" scrollable>
+      <v-card class="dialog-card all-groups-dialog" rounded="xl">
+        <v-card-title class="dialog-header">
+          <div class="d-flex align-center gap-2">
+            <v-icon icon="mdi-history" color="primary" class="mr-2" />
+            <span>Past Groups</span>
+            <v-chip size="small" color="secondary" variant="flat" class="ml-2 font-weight-bold">
+              {{ pastGroups.length }}
+            </v-chip>
+          </div>
+          <v-btn icon="mdi-close" variant="text" size="small" @click="pastGroupsOpen = false" />
+        </v-card-title>
+
+        <v-divider class="dialog-divider" />
+
+        <v-card-text class="dialog-scroll-content">
+          <div v-if="isLoadingGroups" class="groups-status-container">
+            <v-progress-circular indeterminate color="primary" size="32" />
+            <span>Loading past groups...</span>
+          </div>
+
+          <div v-else-if="pastGroups.length === 0" class="empty-groups-modal">
+            <v-icon icon="mdi-history" size="48" color="primary" />
+            <p>No past groups yet. Completed challenges will appear here once they end.</p>
+          </div>
+
+          <div v-else class="modal-groups-list">
+            <v-card
+                v-for="group in pastGroups"
+                :key="'past-' + (group.id || group.name)"
+                class="modal-group-card past-group-card clickable-group-card"
+                rounded="xl"
+                elevation="0"
+                @click="navigateToGroup(group); pastGroupsOpen = false"
+            >
+              <div class="modal-group-header">
+                <div>
+                  <h3 class="modal-group-title">{{ group.name }}</h3>
+                  <span class="modal-group-type">{{ formatGroupType(group.type) }}</span>
+                </div>
+                <v-chip size="small" color="default" variant="tonal" prepend-icon="mdi-check-circle-outline">
+                  {{ group.endedDateLabel ? `Ended ${group.endedDateLabel}` : 'Completed' }}
+                </v-chip>
+              </div>
+
+              <div class="progress-labels">
+                <span>{{ group.total }}/{{ group.total }} days</span>
+                <strong>100%</strong>
+              </div>
+
+              <v-progress-linear
+                  :model-value="100"
+                  color="secondary"
+                  height="9"
+                  rounded
+              />
+            </v-card>
+          </div>
+        </v-card-text>
+
+        <v-divider class="dialog-divider" />
+
+        <v-card-actions class="dialog-actions">
+          <v-spacer />
+          <v-btn variant="text" @click="pastGroupsOpen = false">Close</v-btn>
         </v-card-actions>
       </v-card>
     </v-dialog>
@@ -335,24 +476,24 @@
           </p>
 
           <v-alert
-            v-if="joinErrorMessage"
-            type="error"
-            variant="tonal"
-            density="compact"
-            class="mb-4"
+              v-if="joinErrorMessage"
+              type="error"
+              variant="tonal"
+              density="compact"
+              class="mb-4"
           >
             {{ joinErrorMessage }}
           </v-alert>
 
           <v-text-field
-            v-model="joinCodeInput"
-            label="Group Join Code or ID"
-            placeholder="e.g. 5f9f8a22-64aa-49d3-970d-75213fab4061 or JOIN12"
-            prepend-inner-icon="mdi-key-outline"
-            variant="outlined"
-            :disabled="isJoining"
-            autofocus
-            @keyup.enter="handleJoinGroup"
+              v-model="joinCodeInput"
+              label="Group Join Code or ID"
+              placeholder="e.g. 5f9f8a22-64aa-49d3-970d-75213fab4061 or JOIN12"
+              prepend-inner-icon="mdi-key-outline"
+              variant="outlined"
+              :disabled="isJoining"
+              autofocus
+              @keyup.enter="handleJoinGroup"
           />
         </v-card-text>
 
@@ -362,10 +503,10 @@
           <v-btn variant="text" :disabled="isJoining" @click="joinGroupOpen = false">Cancel</v-btn>
           <v-spacer />
           <v-btn
-            color="primary"
-            variant="flat"
-            :loading="isJoining"
-            @click="handleJoinGroup"
+              color="primary"
+              variant="flat"
+              :loading="isJoining"
+              @click="handleJoinGroup"
           >
             Join Group
           </v-btn>
@@ -392,64 +533,64 @@
           </p>
 
           <v-alert
-            v-if="createErrorMessage"
-            type="error"
-            variant="tonal"
-            density="compact"
-            class="mb-4"
+              v-if="createErrorMessage"
+              type="error"
+              variant="tonal"
+              density="compact"
+              class="mb-4"
           >
             {{ createErrorMessage }}
           </v-alert>
 
           <v-form @submit.prevent="handleCreateGroup">
             <v-text-field
-              v-model="newGroupData.groupName"
-              label="Group Name"
-              placeholder="e.g. Morning Warriors"
-              prepend-inner-icon="mdi-account-group"
-              variant="outlined"
-              class="mb-3"
-              :disabled="isCreating"
-              required
+                v-model="newGroupData.groupName"
+                label="Group Name"
+                placeholder="e.g. Morning Warriors"
+                prepend-inner-icon="mdi-account-group"
+                variant="outlined"
+                class="mb-3"
+                :disabled="isCreating"
+                required
             />
 
             <v-text-field
-              v-model="newGroupData.dayLength"
-              label="Day Length"
-              placeholder="e.g. 14"
-              type="number"
-              prepend-inner-icon="mdi-calendar-range"
-              variant="outlined"
-              class="mb-3"
-              :disabled="isCreating"
-              suffix="days"
-              required
+                v-model="newGroupData.dayLength"
+                label="Day Length"
+                placeholder="e.g. 14"
+                type="number"
+                prepend-inner-icon="mdi-calendar-range"
+                variant="outlined"
+                class="mb-3"
+                :disabled="isCreating"
+                suffix="days"
+                required
             />
 
             <v-select
-              v-model="newGroupData.groupType"
-              :items="groupTypeOptions"
-              item-title="title"
-              item-value="value"
-              label="Group Type"
-              prepend-inner-icon="mdi-dumbbell"
-              variant="outlined"
-              class="mb-3"
-              :disabled="isCreating"
-              required
+                v-model="newGroupData.groupType"
+                :items="groupTypeOptions"
+                item-title="title"
+                item-value="value"
+                label="Group Type"
+                prepend-inner-icon="mdi-dumbbell"
+                variant="outlined"
+                class="mb-3"
+                :disabled="isCreating"
+                required
             />
 
             <v-select
-              v-model="newGroupData.scoringPreference"
-              :items="scoringPreferenceOptions"
-              item-title="title"
-              item-value="value"
-              label="Scoring Preference"
-              prepend-inner-icon="mdi-trophy-outline"
-              variant="outlined"
-              class="mb-1"
-              :disabled="isCreating"
-              required
+                v-model="newGroupData.scoringPreference"
+                :items="scoringPreferenceOptions"
+                item-title="title"
+                item-value="value"
+                label="Scoring Preference"
+                prepend-inner-icon="mdi-trophy-outline"
+                variant="outlined"
+                class="mb-1"
+                :disabled="isCreating"
+                required
             />
           </v-form>
         </v-card-text>
@@ -460,10 +601,10 @@
           <v-btn variant="text" :disabled="isCreating" @click="createGroupOpen = false">Cancel</v-btn>
           <v-spacer />
           <v-btn
-            color="primary"
-            variant="flat"
-            :loading="isCreating"
-            @click="handleCreateGroup"
+              color="primary"
+              variant="flat"
+              :loading="isCreating"
+              @click="handleCreateGroup"
           >
             Create Group
           </v-btn>
@@ -471,45 +612,41 @@
       </v-card>
     </v-dialog>
 
-    <v-dialog v-model="searchOpen" max-width="460">
-      <v-card class="dialog-card" rounded="xl">
-        <v-card-title>Search Spottr</v-card-title>
-        <v-card-text>
-          <v-text-field
-            v-model="searchText"
-            label="Search groups or friends"
-            prepend-inner-icon="mdi-magnify"
-            variant="outlined"
-            autofocus
-          />
-        </v-card-text>
-      </v-card>
-    </v-dialog>
-
-    <v-dialog v-model="notificationsOpen" max-width="380">
-      <v-card class="dialog-card" rounded="xl">
-        <v-card-title>Notifications</v-card-title>
-        <v-card-text class="muted-text">
-          You’re all caught up.
-        </v-card-text>
-        <v-card-actions>
-          <v-spacer />
-          <v-btn variant="text" @click="notificationsOpen = false">Close</v-btn>
-        </v-card-actions>
-      </v-card>
-    </v-dialog>
+    <!-- Post-Workout Saved Toast -->
+    <v-snackbar
+        v-model="savedWorkoutSnackbar"
+        timeout="4000"
+        color="success"
+        rounded="lg"
+        location="top"
+    >
+      <div class="d-flex align-center">
+        <v-icon icon="mdi-check-circle" start />
+        <span>{{ savedWorkoutMessage }}</span>
+      </div>
+    </v-snackbar>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
-import { userApi, groupApi, type UserGroupResponse } from '@/Services/API'
+import { useRoute, useRouter } from 'vue-router'
+import {
+  userApi,
+  groupApi,
+  workoutApi,
+  type WorkoutStatsResponse,
+  type UserTrophyResponse,
+} from '@/Services/API'
 import { useGroupStore } from '@/stores/groupStore'
 import { formatGroupType } from '@/utils/groupLabels'
 
+const route = useRoute()
 const router = useRouter()
 const groupStore = useGroupStore()
+
+const savedWorkoutSnackbar = ref(false)
+const savedWorkoutMessage = ref('')
 
 interface GroupDisplay {
   id: string
@@ -519,6 +656,8 @@ interface GroupDisplay {
   daysLeft: number
   done: number
   total: number
+  isEnded: boolean
+  endedDateLabel: string
 }
 
 const groups = ref<GroupDisplay[]>([])
@@ -526,6 +665,30 @@ const isLoadingGroups = ref(false)
 const groupsError = ref('')
 const currentUsername = ref('')
 const currentUserId = ref('')
+
+const activeGroups = computed(() => groups.value.filter((g) => !g.isEnded))
+const pastGroups = computed(() => groups.value.filter((g) => g.isEnded))
+
+// Earned trophies state
+const earnedTrophies = ref<UserTrophyResponse[]>([])
+const trophyDetailOpen = ref(false)
+const selectedTrophy = ref<UserTrophyResponse | null>(null)
+
+function openTrophyDetails(trophy: UserTrophyResponse) {
+  selectedTrophy.value = trophy
+  trophyDetailOpen.value = true
+}
+
+function formatTrophyDate(isoDate: string): string {
+  if (!isoDate) return ''
+  const d = new Date(isoDate)
+  if (isNaN(d.getTime())) return ''
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+}
+
+// Weekly workout stats state
+const recentWorkouts = ref<WorkoutStatsResponse[]>([])
+const isLoadingStats = ref(false)
 
 const joinGroupOpen = ref(false)
 const joinCodeInput = ref('')
@@ -540,7 +703,7 @@ const newGroupData = ref({
   groupName: '',
   dayLength: '14',
   groupType: 'GENERAL_FITNESS',
-  scoringPreference: 'PROGRESSIVE_OVERLOAD',
+  scoringPreference: 'BALANCED',
 })
 
 const groupTypeOptions = [
@@ -550,15 +713,58 @@ const groupTypeOptions = [
 ]
 
 const scoringPreferenceOptions = [
+  { title: 'Balanced', value: 'BALANCED' },
   { title: 'Total Weight', value: 'TOTAL_WEIGHT' },
   { title: 'Progressive Overload', value: 'PROGRESSIVE_OVERLOAD' },
-  { title: 'Bodyweight Based', value: 'BODYWEIGHT_BASED' },
   { title: 'Time Spent', value: 'TIME_SPENT' },
 ]
 
 const userInitial = computed(() => {
   return currentUsername.value ? currentUsername.value.charAt(0).toUpperCase() : 'M'
 })
+
+// Computed weekly workout metrics from last 7 days
+const totalTonnage = computed(() => {
+  return recentWorkouts.value.reduce((sum, w) => sum + (Number(w.totalVolume) || 0), 0)
+})
+
+const totalSessions = computed(() => {
+  return recentWorkouts.value.length
+})
+
+const formattedTotalTime = computed(() => {
+  const totalSec = recentWorkouts.value.reduce((sum, w) => sum + (Number(w.durationSeconds) || 0), 0)
+  const hrs = Math.floor(totalSec / 3600)
+  const mins = Math.floor((totalSec % 3600) / 60)
+
+  if (hrs > 0) {
+    return `${hrs}h ${mins}m`
+  }
+  return `${mins}m`
+})
+
+const activeDaysCount = computed(() => {
+  const uniqueDays = new Set<string>()
+  for (const w of recentWorkouts.value) {
+    if (w.startTime) {
+      const dateObj = new Date(w.startTime)
+      if (!isNaN(dateObj.getTime())) {
+        uniqueDays.add(dateObj.toDateString())
+      }
+    }
+  }
+  return Math.min(7, uniqueDays.size)
+})
+
+const consistencyPercent = computed(() => {
+  return Math.round((activeDaysCount.value / 7) * 100)
+})
+
+const weeklyStats = computed(() => [
+  { label: 'Tonnage', value: `${totalTonnage.value.toLocaleString()} lbs`, icon: 'mdi-dumbbell' },
+  { label: 'Sessions', value: String(totalSessions.value), icon: 'mdi-calendar-outline' },
+  { label: 'Time', value: formattedTotalTime.value, icon: 'mdi-clock-outline' },
+])
 
 function calculateDaysLeft(endTimestamp?: string, dayLength?: string): number {
   if (endTimestamp) {
@@ -571,6 +777,28 @@ function calculateDaysLeft(endTimestamp?: string, dayLength?: string): number {
   }
   const parsed = parseInt(dayLength || '', 10)
   return !isNaN(parsed) && parsed > 0 ? parsed : 0
+}
+
+function checkIsGroupEnded(g: any, daysLeft: number): boolean {
+  const activeFlag = g.activeStatus ?? g.ActiveStatus
+  if (activeFlag === false) {
+    return true
+  }
+  const endTs = g.endTimestamp ?? g.EndTimestamp
+  if (endTs) {
+    const endMs = new Date(endTs).getTime()
+    if (!isNaN(endMs) && endMs <= Date.now()) {
+      return true
+    }
+  }
+  return daysLeft <= 0
+}
+
+function formatEndedDate(endTimestamp?: string): string {
+  if (!endTimestamp) return ''
+  const date = new Date(endTimestamp)
+  if (isNaN(date.getTime())) return ''
+  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 }
 
 function generateJoinCode(): string {
@@ -619,7 +847,6 @@ async function handleJoinGroup() {
     joinErrorMessage.value = ''
 
     const isGuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(code)
-    console.log('UserId: ', userId, 'Code: ', code, 'IsGuid: ', isGuid)
     const payload = {
       userId,
       ...(isGuid ? { groupId: code } : { joinCode: code }),
@@ -702,7 +929,6 @@ async function handleCreateGroup() {
     createGroupOpen.value = false
     await fetchUserGroups()
 
-    // Prime group store with created group info
     groupStore.setSelectedGroup({
       groupId: createdGroupId,
       groupName: createdGroup.groupName || newGroupData.value.groupName,
@@ -715,15 +941,13 @@ async function handleCreateGroup() {
       total: parsedDays,
     })
 
-    // Reset create form
     newGroupData.value = {
       groupName: '',
       dayLength: '14',
       groupType: 'GENERAL_FITNESS',
-      scoringPreference: 'PROGRESSIVE_OVERLOAD',
+      scoringPreference: 'BALANCED',
     }
 
-    // Navigate to group page with only groupId in query
     router.push({
       path: '/groupworkout',
       query: {
@@ -754,51 +978,86 @@ async function fetchUserGroups() {
 
     const response = await userApi.getUserGroups(userId)
     if (Array.isArray(response)) {
-      groups.value = response.map((g: UserGroupResponse) => {
-        const parsedDayLength = parseInt(g.dayLength, 10)
+      groups.value = response.map((g: any) => {
+        const dayLengthVal = g.dayLength ?? g.DayLength
+        const endTimestampVal = g.endTimestamp ?? g.EndTimestamp
+        const parsedDayLength = parseInt(dayLengthVal, 10)
         const totalDays = !isNaN(parsedDayLength) && parsedDayLength > 0 ? parsedDayLength : 10
-        const daysLeft = calculateDaysLeft(g.endTimestamp, g.dayLength)
+        const daysLeft = calculateDaysLeft(endTimestampVal, dayLengthVal)
+        const isEnded = checkIsGroupEnded(g, daysLeft)
         return {
-          id: g.groupId,
-          name: g.groupName,
-          type: g.groupType || 'General group',
-          createdById: g.createdById,
+          id: g.groupId ?? g.GroupId,
+          name: g.groupName ?? g.GroupName,
+          type: (g.groupType ?? g.GroupType) || 'General group',
+          createdById: g.createdById ?? g.CreatedById,
           daysLeft,
-          done: Math.max(0, Math.min(totalDays, totalDays - daysLeft)),
+          done: isEnded ? totalDays : Math.max(0, Math.min(totalDays, totalDays - daysLeft)),
           total: totalDays,
+          isEnded,
+          endedDateLabel: formatEndedDate(endTimestampVal),
         }
       })
     } else {
       groups.value = []
     }
   } catch (err: any) {
-    console.error('Failed to fetch groups:', err)
+    console.error('Failed to fetch user groups:', err)
     groupsError.value = err.message || 'Failed to load groups.'
   } finally {
     isLoadingGroups.value = false
   }
 }
 
+async function fetchWeeklyStats() {
+  const userId = localStorage.getItem('userId')
+  if (!userId) {
+    recentWorkouts.value = []
+    return
+  }
+
+  try {
+    isLoadingStats.value = true
+    const data = await workoutApi.getWorkoutStats(userId)
+    recentWorkouts.value = Array.isArray(data) ? data : []
+  } catch (err) {
+    console.error('Failed to fetch weekly workout stats:', err)
+    recentWorkouts.value = []
+  } finally {
+    isLoadingStats.value = false
+  }
+}
+
+async function fetchUserTrophies() {
+  const userId = localStorage.getItem('userId')
+  if (!userId) {
+    earnedTrophies.value = []
+    return
+  }
+
+  try {
+    const data = await userApi.getUserTrophies(userId)
+    earnedTrophies.value = Array.isArray(data) ? data : []
+  } catch (err) {
+    console.warn('Failed to fetch user trophies:', err)
+    earnedTrophies.value = []
+  }
+}
+
 onMounted(() => {
+  if (typeof route.query.savedToast === 'string' && route.query.savedToast) {
+    savedWorkoutMessage.value = route.query.savedToast
+    savedWorkoutSnackbar.value = true
+    const { savedToast, ...cleanQuery } = route.query
+    router.replace({ query: cleanQuery })
+  }
+
   fetchUserGroups()
+  fetchWeeklyStats()
+  fetchUserTrophies()
 })
 
-const weeklyStats = [
-  { label: 'Tonnage', value: '42,500 lbs', icon: 'mdi-dumbbell' },
-  { label: 'Sessions', value: '4', icon: 'mdi-calendar-outline' },
-  { label: 'Time', value: '4h 15m', icon: 'mdi-clock-outline' },
-]
-
-const trophies = [
-  { name: 'Iron Mule', emoji: '🫏' },
-  { name: 'Clockwork', emoji: '⚙️' },
-  { name: 'Early Bird', emoji: '🐦' },
-]
-
-const searchOpen = ref(false)
-const notificationsOpen = ref(false)
 const seeAllGroupsOpen = ref(false)
-const searchText = ref('')
+const pastGroupsOpen = ref(false)
 </script>
 
 <style scoped>
@@ -810,74 +1069,86 @@ const searchText = ref('')
 }
 
 .dashboard-header {
+  padding: 20px clamp(20px, 5vw, 56px);
+  border-bottom: 1px solid rgba(126, 170, 205, 0.14);
+  background: radial-gradient(circle at 0% 0%, rgba(0, 207, 255, 0.08), transparent 45%), #041020;
+}
+
+.header-inner {
   display: flex;
-  min-height: 164px;
   align-items: center;
   justify-content: space-between;
-  gap: 24px;
-  padding: 28px clamp(20px, 5vw, 56px);
-  border-bottom: 1px solid rgba(126, 170, 205, 0.16);
+  gap: 20px;
+  width: min(100%, 1088px);
+  margin: 0 auto;
+}
+
+.profile-link {
+  display: inline-flex;
+  flex-shrink: 0;
+  border-radius: 50%;
+  text-decoration: none;
+}
+
+.profile-link:focus-visible {
+  outline: 2px solid #00d5ff;
+  outline-offset: 4px;
+}
+
+.top-nav {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  color: #8aabc6;
 }
 
 .brand-block {
   display: flex;
   align-items: center;
-  gap: 22px;
-  flex-shrink: 0;
+  gap: 16px;
+}
+
+.brand-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.brand-eyebrow {
+  color: #00cfff;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.16em;
 }
 
 .brand-block h1 {
   margin: 0;
-  font-size: clamp(1.6rem, 4vw, 2rem);
-  line-height: 1.35;
+  font-size: clamp(1.3rem, 3vw, 1.65rem);
+  font-weight: 800;
+  line-height: 1.2;
 }
 
 .user-avatar {
   background: linear-gradient(135deg, #00cfff, #328aff);
   color: white;
-  font-size: 1.8rem;
+  font-size: 1.45rem;
   font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 4px 16px rgba(0, 207, 255, 0.25);
+  transition: transform 0.2s ease;
 }
 
-.avatar-home-button {
-  width: 72px;
-  min-width: 72px;
-  height: 72px;
-  padding: 0;
-  border-radius: 50% !important;
-  background: transparent !important;
-  box-shadow: none !important;
+.user-avatar:hover {
+  transform: scale(1.04);
 }
 
-.avatar-home-button :deep(.v-btn__overlay),
-.avatar-home-button :deep(.v-btn__underlay) {
-  border-radius: 50%;
-  opacity: 0 !important;
-}
-
-.avatar-home-button :deep(.v-btn__content) {
-  overflow: visible;
-}
-
-.top-nav {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.top-link {
-  color: #8aabc6;
-  font-size: 1rem;
+.header-workout-btn {
   font-weight: 700;
-}
-
-.anchor-link {
-  padding: 8px 12px;
-  text-decoration: none;
-}
-
-.header-icon {
-  color: #8aabc6;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  padding: 0 20px;
+  height: 42px;
+  box-shadow: 0 4px 16px rgba(0, 207, 255, 0.22);
 }
 
 .dashboard-content {
@@ -886,12 +1157,13 @@ const searchText = ref('')
 }
 
 .groups-section {
-  padding: 26px clamp(20px, 5vw, 56px) 30px;
-  border-top: 3px solid rgba(0, 207, 255, 0.2);
-  border-bottom: 3px solid rgba(0, 207, 255, 0.2);
+  margin: 28px clamp(20px, 5vw, 56px) 0;
+  padding: 26px clamp(20px, 3vw, 32px) 28px;
+  border: 1px solid rgba(0, 207, 255, 0.22);
+  border-radius: 28px;
   background:
-    radial-gradient(circle at 10% 20%, rgba(0, 207, 255, 0.08), transparent 30%),
-    #092044;
+      radial-gradient(circle at 10% 20%, rgba(0, 207, 255, 0.09), transparent 35%),
+      #092044;
 }
 
 .section-heading {
@@ -959,8 +1231,11 @@ const searchText = ref('')
 
 .group-card {
   display: flex;
-  min-width: 270px;
-  min-height: 250px;
+  width: 300px;
+  min-width: 300px;
+  max-width: 300px;
+  min-height: 235px;
+  flex-shrink: 0;
   flex-direction: column;
   padding: 22px;
   border: 1px solid rgba(0, 207, 255, 0.25);
@@ -970,7 +1245,12 @@ const searchText = ref('')
 
 .group-card h3 {
   margin: 0;
-  font-size: 1.35rem;
+  font-size: 1.25rem;
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .group-type {
@@ -1004,7 +1284,7 @@ const searchText = ref('')
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0;
-  margin: 38px clamp(20px, 5vw, 56px);
+  margin: 34px clamp(20px, 5vw, 56px);
   overflow: hidden;
   border: 1px solid rgba(126, 170, 205, 0.18);
   border-radius: 28px;
@@ -1054,6 +1334,7 @@ const searchText = ref('')
 .trophy-row {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 24px;
 }
 
@@ -1062,8 +1343,17 @@ const searchText = ref('')
   min-width: 112px;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   text-align: center;
+}
+
+.clickable-trophy {
+  cursor: pointer;
+  transition: transform 0.2s ease;
+}
+
+.clickable-trophy:hover {
+  transform: translateY(-3px);
 }
 
 .trophy-icon {
@@ -1077,9 +1367,24 @@ const searchText = ref('')
   font-size: 2.2rem;
 }
 
+.earned-champion {
+  border-color: rgba(255, 215, 64, 0.75);
+  box-shadow: 0 0 18px rgba(255, 215, 64, 0.18);
+}
+
+.trophy-group-sub {
+  font-size: 0.78rem;
+  color: #8aabc6;
+  max-width: 116px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .start-session {
   display: inline-flex;
   align-items: center;
+  align-self: center;
   height: 58px !important;
   min-height: 58px;
   padding: 6px 22px 6px 8px !important;
@@ -1212,6 +1517,11 @@ const searchText = ref('')
   color: #f7fbff;
 }
 
+.past-group-card {
+  border-color: rgba(126, 170, 205, 0.22);
+  opacity: 0.9;
+}
+
 .modal-group-header {
   display: flex;
   align-items: flex-start;
@@ -1254,22 +1564,20 @@ const searchText = ref('')
 }
 
 @media (max-width: 760px) {
-  .dashboard-header {
-    min-height: 130px;
-    padding-top: 20px;
-    padding-bottom: 20px;
+  .header-inner {
+    flex-wrap: wrap;
+    gap: 12px;
   }
 
   .top-nav {
-    gap: 0;
-  }
-
-  .top-link {
-    display: none;
+    order: 1;
+    width: 100%;
   }
 
   .group-card {
-    min-width: 250px;
+    width: 265px;
+    min-width: 265px;
+    max-width: 265px;
   }
 
   .stats-grid {
@@ -1303,12 +1611,18 @@ const searchText = ref('')
 
 @media (max-width: 420px) {
   .brand-block {
-    gap: 14px;
+    gap: 12px;
   }
 
   .user-avatar {
-    width: 58px !important;
-    height: 58px !important;
+    width: 48px !important;
+    height: 48px !important;
+    font-size: 1.25rem;
+  }
+
+  .header-workout-btn {
+    padding: 0 14px;
+    font-size: 0.85rem;
   }
 
   .trophy-item {

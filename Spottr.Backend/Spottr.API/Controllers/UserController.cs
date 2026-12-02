@@ -4,6 +4,7 @@ using Spottr.API.DataAccess.UserDataAccess;
 using Spottr.API.Models;
 using Spottr.API.Models.Requests.UserRequests;
 using Spottr.API.Services;
+using Spottr.API.Models.Responses;
 
 namespace Spottr.API.Controllers;
 
@@ -67,5 +68,15 @@ public class UserController : ControllerBase
             return NotFound("User not found.");
 
         return Ok(groups);
+    }
+    
+    [HttpGet("{userId:guid}/trophies")]
+    public async Task<ActionResult<List<UserTrophyResponse>>> GetUserTrophies(Guid userId)
+    {
+        var trophies = await _userService.GetUserTrophies(userId);
+        if (trophies == null)
+            return NotFound();
+
+        return Ok(trophies);
     }
 }

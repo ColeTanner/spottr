@@ -12,7 +12,9 @@ public interface IGroupService
     Task<List<GroupMemberResponse>?> GetAllMembers(Guid groupId);
     Task<GroupDataResponse?> GetAllGroupData(Guid groupId);
     Task<GroupDataResponse?> GetGroupByJoinCode(string joinCode);
-    Task<DeleteGroupResult> DeleteGroup(Guid groupId, Guid requesterUserId);
+    Task<DeleteGroupResult> DeleteGroup(Guid groupId, Guid authenticatedUserId);
+    Task<List<GroupLeaderboardResponse>?> GetGroupLeaderboard(Guid groupId);
+    Task<List<GroupWorkoutFeedResponse>?> GetRecentGroupWorkouts(Guid groupId);
 }
 
 public enum AddGroupMemberResult
@@ -72,11 +74,9 @@ public class GroupService : IGroupService
         return group;
     }
 
-    public async Task<(AddGroupMemberResult Result, Groups? Group)> AddGroupMember(
-        AddGroupMemberRequest request)
+    public async Task<(AddGroupMemberResult Result, Groups? Group)> AddGroupMember(AddGroupMemberRequest request)
     {
         Groups? group = null;
-
         if (request.GroupId.HasValue && request.GroupId.Value != Guid.Empty)
         {
             group = await _groupReader.GetGroupById(request.GroupId.Value);
@@ -122,18 +122,25 @@ public class GroupService : IGroupService
     {
         return _groupReader.GetGroupDataByJoinCode(joinCode);
     }
-
-    public async Task<DeleteGroupResult> DeleteGroup(Guid groupId, Guid requesterUserId)
+    
+    public async Task<DeleteGroupResult> DeleteGroup(Guid groupId, Guid authenticatedUserId)
     {
-        var group = await _groupReader.GetGroupById(groupId);
+        if (await _groupWriter.DeleteGroupIfCreator(groupId, authenticatedUserId))
+            return DeleteGroupResult.Deleted;
 
-        if (group == null)
-            return DeleteGroupResult.GroupNotFound;
-
-        if (requesterUserId == Guid.Empty || group.CreatedById != requesterUserId)
-            return DeleteGroupResult.NotCreator;
-
-        await _groupWriter.DeleteGroup(group);
-        return DeleteGroupResult.Deleted;
+        return await _groupReader.GroupExists(groupId)
+            ? DeleteGroupResult.NotCreator
+            : DeleteGroupResult.GroupNotFound;
     }
+
+    public Task<List<GroupLeaderboardResponse>?> GetGroupLeaderboard(Guid groupId)
+    {
+        return _groupReader.GetGroupLeaderboard(groupId);
+    }
+    
+    public Task<List<GroupWorkoutFeedResponse>?> GetRecentGroupWorkouts(Guid groupId)
+    {
+        return _groupReader.GetRecentGroupWorkouts(groupId);
+    }
+    
 }

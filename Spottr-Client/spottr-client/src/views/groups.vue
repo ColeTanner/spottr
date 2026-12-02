@@ -50,7 +50,7 @@
             color="error"
             variant="text"
             prepend-icon="mdi-trash-can-outline"
-            @click.stop="confirmDelete(group)"
+            @click.stop="groupToDelete = group"
           >
             Delete
           </v-btn>
@@ -66,25 +66,14 @@
       <v-btn color="primary" to="/home">Go to dashboard</v-btn>
     </v-card>
 
-    <v-dialog v-model="deleteDialogOpen" max-width="440">
-      <v-card rounded="xl">
-        <v-card-title>Delete this group?</v-card-title>
-        <v-card-text>
-          <p>
-            <strong>{{ groupToDelete?.groupName }}</strong>, its memberships, and its group trophies
-            will be permanently removed.
-          </p>
-          <v-alert v-if="deleteError" type="error" variant="tonal" density="compact">
-            {{ deleteError }}
-          </v-alert>
-        </v-card-text>
-        <v-card-actions>
-          <v-spacer />
-          <v-btn variant="text" :disabled="isDeleting" @click="deleteDialogOpen = false">Cancel</v-btn>
-          <v-btn color="error" :loading="isDeleting" @click="deleteSelectedGroup">Delete group</v-btn>
-        </v-card-actions>
-      </v-card>
-    </v-dialog>
+    <DeleteGroupDialog
+      v-if="groupToDelete"
+      :key="groupToDelete.groupId"
+      :group-id="groupToDelete.groupId"
+      :group-name="groupToDelete.groupName"
+      @close="groupToDelete = null"
+      @deleted="onGroupDeleted"
+    />
 
     <v-snackbar v-model="successOpen" color="success" timeout="2500">
       Group deleted.
@@ -95,7 +84,8 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { groupApi, userApi, type UserGroupResponse } from '@/Services/API'
+import { userApi, type UserGroupResponse } from '@/Services/API'
+import DeleteGroupDialog from '@/components/DeleteGroupDialog.vue'
 import { useGroupStore } from '@/stores/groupStore'
 import { formatGroupType, formatScoringPreference } from '@/utils/groupLabels'
 
@@ -105,11 +95,8 @@ const groupStore = useGroupStore()
 const groups = ref<UserGroupResponse[]>([])
 const currentUserId = ref('')
 const isLoading = ref(false)
-const isDeleting = ref(false)
 const errorMessage = ref('')
-const deleteError = ref('')
 const groupToDelete = ref<UserGroupResponse | null>(null)
-const deleteDialogOpen = ref(false)
 const successOpen = ref(false)
 
 function isCreator(group: UserGroupResponse) {
@@ -149,30 +136,11 @@ function openGroup(group: UserGroupResponse) {
   router.push({ path: '/groupworkout', query: { groupId: group.groupId } })
 }
 
-function confirmDelete(group: UserGroupResponse) {
-  groupToDelete.value = group
-  deleteError.value = ''
-  deleteDialogOpen.value = true
-}
-
-async function deleteSelectedGroup() {
-  const group = groupToDelete.value
-  if (!group || !isCreator(group)) return
-
-  isDeleting.value = true
-  deleteError.value = ''
-  try {
-    await groupApi.deleteGroup(group.groupId, currentUserId.value)
-    if (groupStore.currentGroup?.groupId === group.groupId) groupStore.clearGroup()
-    groups.value = groups.value.filter(item => item.groupId !== group.groupId)
-    deleteDialogOpen.value = false
-    groupToDelete.value = null
-    successOpen.value = true
-  } catch (error: any) {
-    deleteError.value = error.message || 'Could not delete this group.'
-  } finally {
-    isDeleting.value = false
-  }
+function onGroupDeleted(groupId: string) {
+  groupToDelete.value = null
+  if (groupStore.currentGroup?.groupId === groupId) groupStore.clearGroup()
+  groups.value = groups.value.filter(group => group.groupId !== groupId)
+  successOpen.value = true
 }
 
 onMounted(loadGroups)
