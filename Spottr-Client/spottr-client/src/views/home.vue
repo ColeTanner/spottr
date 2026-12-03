@@ -22,7 +22,7 @@
         </nav>
 
         <v-btn
-            class="header-workout-btn"
+            class="header-workout-btn d-none d-sm-flex"
             color="primary"
             variant="flat"
             rounded="pill"
@@ -1106,12 +1106,14 @@ const pastGroupsOpen = ref(false)
   display: flex;
   align-items: center;
   gap: 16px;
+  min-width: 0;
 }
 
 .brand-text {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-width: 0;
 }
 
 .brand-eyebrow {
@@ -1123,7 +1125,7 @@ const pastGroupsOpen = ref(false)
 
 .brand-block h1 {
   margin: 0;
-  font-size: clamp(1.3rem, 3vw, 1.65rem);
+  font-size: clamp(1.2rem, 3vw, 1.65rem);
   font-weight: 800;
   line-height: 1.2;
 }
@@ -1572,6 +1574,7 @@ const pastGroupsOpen = ref(false)
   .top-nav {
     order: 1;
     width: 100%;
+    justify-content: space-around;
   }
 
   .group-card {
@@ -1614,15 +1617,14 @@ const pastGroupsOpen = ref(false)
     gap: 12px;
   }
 
+  .brand-block h1 {
+    font-size: 1.15rem;
+  }
+
   .user-avatar {
     width: 48px !important;
     height: 48px !important;
     font-size: 1.25rem;
-  }
-
-  .header-workout-btn {
-    padding: 0 14px;
-    font-size: 0.85rem;
   }
 
   .trophy-item {
